@@ -3376,3 +3376,11 @@ html[data-text="big"] { font-size: 112.5%; }
 .doc-gate-actions .button-primary, .doc-gate-actions .button-secondary { min-height: 38px; padding: 6px 12px; font-size: .9rem; }
 .job-team-only { margin: 6px 0 2px; padding: 8px 12px; border-radius: 10px; background: var(--brand); color: #fff; font-weight: 800; line-height: 1.35; }
 .job-time-changed { margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; background: var(--danger, #b42318); color: #fff; font-weight: 800; line-height: 1.35; }
+/* R101: Meine Berichte und Unterlagen – Suche, Monate, Bearbeiten-Zustand */
+.doc-list-tools { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.doc-list-tools input[type="search"] { width: 100%; }
+.doc-month { padding: 10px 2px 2px; border: 0; background: none; color: var(--muted); font-size: .82rem; text-transform: uppercase; letter-spacing: .05em; }
+.sent-doc-edit { display: block; margin-top: 3px; color: var(--muted); font-size: .82rem; }
+.sent-doc-edit.is-open { color: var(--success, #18794e); }
+.sent-doc-edit.is-pending { color: var(--warning, #b7791f); font-weight: 650; }
+.edit-request { border-inline-start: 4px solid var(--brand); }

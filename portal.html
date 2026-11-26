@@ -426,8 +426,18 @@
                   </div>
                </section>
                <section class="directory-card" aria-labelledby="docListTitle">
-                  <h2 id="docListTitle" class="card-title">Zuletzt gesendet</h2>
+                  <h2 id="docListTitle" class="card-title">Meine Berichte und Unterlagen</h2>
+                  <p class="field-hint">Alles, was du geschrieben oder hochgeladen hast. Zwei Wochen lang kannst du korrigieren, neu scannen oder neu schreiben – was älter ist, nach Freigabe durch die Einsatzleitung („Korrektur anfragen“).</p>
+                  <div class="doc-list-tools">
+                     <input type="search" id="docSearch" placeholder="Suchen: Patient, Nummer, Art, Datum" aria-label="Berichte und Unterlagen durchsuchen" autocomplete="off">
+                     <div class="segmented segmented-wrap" role="radiogroup" aria-label="Was anzeigen">
+                        <label><input type="radio" name="docFilter" value="alle" checked><span>Alle</span></label>
+                        <label><input type="radio" name="docFilter" value="berichte"><span>Berichte</span></label>
+                        <label><input type="radio" name="docFilter" value="unterlagen"><span>Unterlagen</span></label>
+                     </div>
+                  </div>
                   <ul id="docList" class="directory-list portal-list doc-list"></ul>
+                  <button type="button" class="button-secondary" id="docMore" hidden>Ältere anzeigen</button>
                </section>
             </div>
 

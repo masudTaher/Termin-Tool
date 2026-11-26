@@ -12,7 +12,10 @@ window.PortalDocs = (function () {
     const MAX_PDF_BYTES = 19 * 1024 * 1024;      // der Speicher nimmt höchstens 20 MB je Datei an
     const OCR_LIBRARY = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
     const OCR_TIMEOUT = 60000;
-    const COLUMNS = 'id, created_at, patient_nr, patient_name, patient_birth, date, doctor, appointment_id, assignment_id, kind, note, body, pages, file_path, warnings, status, companion_name';
+    const COLUMNS = 'id, created_at, patient_nr, patient_name, patient_birth, date, doctor, appointment_id, assignment_id, kind, note, body, pages, file_path, warnings, status, companion_name, edit_requested_at, edit_request_note, edit_decision, edit_decided_at, edit_allowed_until, edit_allowed_by, edited_at';
+    const COLUMNS_BASE = 'id, created_at, patient_nr, patient_name, patient_birth, date, doctor, appointment_id, assignment_id, kind, note, body, pages, file_path, warnings, status';
+    const EDIT_DAYS = 14;         // R101: so lange darf der Dolmetscher frei korrigieren – danach nur mit Freigabe
+    const PAGE_SIZE = 100;
 
     let documents = [];        // eigene Unterlagen und Berichte der letzten 30 Tage
     let draft = null;          // Unterlage, die gerade entsteht: { source, kind, pages: [], note }
@@ -50,16 +53,26 @@ window.PortalDocs = (function () {
     const STATUS = { neu: ['in Arbeit', 'gesendet'], 'geprüft': ['erledigt', 'geprüft'], weitergeleitet: ['erledigt', 'weitergeleitet'] };
     const ISSUE_SHORT = { dunkel: 'ist zu dunkel', hell: 'ist überbelichtet', unscharf: 'ist unscharf – bitte neu aufnehmen', weich: 'ist etwas weich (Schrift nicht knackig)', klein: 'ist sehr klein', kontrast: 'hat kaum erkennbare Schrift', rand: 'ist nicht zugeschnitten (Rand nicht erkannt)' };
 
-    // ---------- Liste „Zuletzt gesendet“ ----------
+    // ---------- Liste „Meine Berichte und Unterlagen“ (R101: alles, seitenweise; Suche und Filter) ----------
+    let docsColumns = COLUMNS;
+    let docsEnd = false;          // ältere Einträge geladen?
+    let docFilter = 'alle';
+    let docQuery = '';
+    async function fetchPage(from) {
+        const profile = core.profile();
+        const run = columns => client.from('tt_documents').select(columns).eq('uploader_id', profile.id).order('created_at', { ascending: false }).range(from, from + PAGE_SIZE - 1);
+        let { data, error } = await run(docsColumns);
+        // Ohne Update 61 (oder 55) fehlen Spalten – dann ohne sie laden.
+        if (error && /edit_|companion_name|edited_at/i.test(error.message || '')) {
+            docsColumns = /companion_name/i.test(error.message || '') ? COLUMNS_BASE : COLUMNS_BASE + ', companion_name';
+            ({ data, error } = await run(docsColumns));
+        }
+        return { data: data || [], error };
+    }
     async function load() {
         const profile = core.profile();
         if (!profile?.active) return;
-        const since = new Date(Date.now() - 30 * 86400000).toISOString();
-        let { data, error } = await client.from('tt_documents').select(COLUMNS).eq('uploader_id', profile.id)
-            .gte('created_at', since).order('created_at', { ascending: false }).limit(100);
-        // Ohne Update 55 fehlt die Spalte companion_name – dann ohne sie laden.
-        if (error && /companion_name/i.test(error.message || '')) ({ data, error } = await client.from('tt_documents').select(COLUMNS.replace(', companion_name', '')).eq('uploader_id', profile.id)
-            .gte('created_at', since).order('created_at', { ascending: false }).limit(100));
+        const { data, error } = await fetchPage(0);
         const list = $('docList');
         if (error) {
             documents = [];
@@ -68,8 +81,75 @@ window.PortalDocs = (function () {
                 : 'Die Unterlagen konnten nicht geladen werden.'));
             return;
         }
-        documents = data || [];
+        documents = data;
+        docsEnd = data.length < PAGE_SIZE;
         renderList();
+    }
+    async function loadMore() {
+        const button = $('docMore');
+        button.disabled = true;
+        const { data, error } = await fetchPage(documents.length);
+        button.disabled = false;
+        if (error) { toast('Ältere Einträge konnten nicht geladen werden.', 'error'); return; }
+        const known = new Set(documents.map(item => item.id));
+        documents = documents.concat(data.filter(item => !known.has(item.id)));
+        docsEnd = data.length < PAGE_SIZE;
+        renderList();
+    }
+    $('docMore')?.addEventListener('click', loadMore);
+    $('docSearch')?.addEventListener('input', () => { docQuery = $('docSearch').value.trim().toLocaleLowerCase('de-DE'); renderList(); });
+    document.querySelectorAll('input[name="docFilter"]').forEach(radio => radio.addEventListener('change', () => { docFilter = radio.value; renderList(); }));
+
+    // R101: Darf der Dolmetscher diese Unterlage gerade bearbeiten? 14 Tage ab dem Hochladen – oder solange eine Freigabe gilt.
+    const editDeadline = item => new Date(new Date(item.created_at).getTime() + EDIT_DAYS * 86400000);
+    const allowedUntil = item => item.edit_allowed_until && new Date(item.edit_allowed_until) > new Date() ? new Date(item.edit_allowed_until) : null;
+    const editable = item => editDeadline(item) > new Date() || Boolean(allowedUntil(item));
+    const editPending = item => Boolean(item.edit_requested_at) && !item.edit_decision;
+    const stamp = date => `${dayText(core.isoDate(date))}, ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')} Uhr`;
+    function editStateText(item) {
+        const open = allowedUntil(item);
+        if (open) return `Freigegeben bis ${stamp(open)}${item.edit_allowed_by ? ` (${item.edit_allowed_by})` : ''}`;
+        if (editDeadline(item) > new Date()) return `Bearbeiten möglich bis ${dayText(core.isoDate(editDeadline(item)))}`;
+        if (editPending(item)) return 'Korrektur angefragt – wartet auf Freigabe durch die Einsatzleitung';
+        if (item.edit_decision === 'abgelehnt') return `Korrektur abgelehnt${item.edit_decided_by ? ` (${item.edit_decided_by})` : ''}`;
+        if (item.edit_decision === 'erlaubt' && item.edit_allowed_until) return `Freigabe abgelaufen (${stamp(new Date(item.edit_allowed_until))})`;
+        return `Älter als ${EDIT_DAYS} Tage – Bearbeiten nur nach Freigabe`;
+    }
+    // „Korrektur anfragen“: kurzer Grund, Anfrage an der Unterlage – Büro sieht sie beim Start im Pop-up.
+    async function requestEdit(item, button) {
+        const reason = await askReason(item);
+        if (reason === null) return;
+        if (button) button.disabled = true;
+        const { data, error } = await client.from('tt_documents').update({ edit_requested_at: new Date().toISOString(), edit_request_note: reason.slice(0, 500) }).eq('id', item.id).select('id, edit_requested_at, edit_decision');
+        if (button) button.disabled = false;
+        if (error || !(data || []).length) { toast(error && /edit_requested_at/i.test(error.message || '') ? 'Dafür fehlt in der Datenbank noch Update 61 – bitte sag der Einsatzleitung Bescheid.' : `Nicht gesendet: ${TerminCloud.germanError(error)}`, 'error'); return; }
+        Object.assign(item, { edit_requested_at: data[0].edit_requested_at || new Date().toISOString(), edit_request_note: reason, edit_decision: '', edit_decided_at: null });
+        toast('Anfrage gesendet – die Einsatzleitung gibt die Unterlage frei, dann kannst du sie bearbeiten.', 'success');
+        renderList();
+    }
+    function askReason(item) {
+        return new Promise(resolve => {
+            const dialog = el('dialog', 'confirm-dialog');
+            dialog.append(el('h2', '', 'Korrektur anfragen'), el('p', 'field-hint', `${item.kind === REPORT_KIND ? 'Dieser Bericht' : 'Diese Unterlage'} ist älter als ${EDIT_DAYS} Tage. Schreib kurz, was du ändern möchtest – die Einsatzleitung oder das Sekretariat gibt sie dann frei.`));
+            const input = el('textarea', '');
+            input.rows = 3; input.maxLength = 500; input.placeholder = 'z. B. Nächster Termin fehlt · Seite 2 war unscharf · falsches Datum';
+            const buttons = el('div', 'modal-buttons');
+            const cancel = el('button', 'button-secondary', 'Abbrechen'); cancel.type = 'button'; cancel.addEventListener('click', () => { dialog.close(); resolve(null); });
+            const send = el('button', 'button-primary', 'Anfrage senden'); send.type = 'button';
+            send.addEventListener('click', () => { const text = input.value.trim(); if (!text) { input.focus(); return; } dialog.close(); resolve(text); });
+            buttons.append(cancel, send);
+            dialog.append(input, buttons);
+            dialog.addEventListener('close', () => { dialog.remove(); resolve(null); });
+            document.body.append(dialog);
+            dialog.showModal();
+            input.focus();
+        });
+    }
+    const monthTitle = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }); };
+    function matchesQuery(item) {
+        if (!docQuery) return true;
+        const hay = [item.kind, item.patient_name, item.patient_nr, item.doctor, item.companion_name, item.date ? dayText(item.date) : '', item.date, monthTitle(item.created_at)].filter(Boolean).join(' ').toLocaleLowerCase('de-DE');
+        return docQuery.split(/\s+/).every(word => hay.includes(word));
     }
 
     function renderList() {
@@ -80,19 +160,29 @@ window.PortalDocs = (function () {
         $('docsSummary').textContent = todayCount
             ? `Heute hast du ${todayCount} ${todayCount === 1 ? 'Unterlage' : 'Unterlagen'} gesendet.`
             : 'Arztbericht, Rezept oder Überweisung scannen – daraus wird automatisch ein PDF für das Büro.';
-        if (!documents.length) { list.replaceChildren(core.emptyItem('Du hast in den letzten 30 Tagen noch nichts gesendet.')); return; }
-        list.replaceChildren(...documents.map(item => {
+        if ($('docMore')) $('docMore').hidden = docsEnd || !documents.length;
+        if (!documents.length) { list.replaceChildren(core.emptyItem('Du hast noch nichts gesendet.')); return; }
+        const shown = documents.filter(item => (docFilter === 'alle' || (docFilter === 'berichte') === (item.kind === REPORT_KIND)) && matchesQuery(item));
+        if (!shown.length) { list.replaceChildren(core.emptyItem(docQuery ? 'Nichts passt zur Suche.' : docFilter === 'berichte' ? 'Noch kein Bericht geschrieben.' : 'Noch keine Unterlage hochgeladen.')); return; }
+        const rows = [];
+        let month = '';
+        shown.forEach(item => {
+            const title = monthTitle(item.created_at);
+            if (title !== month) { month = title; const head = el('li', 'doc-month'); head.append(el('strong', '', title)); rows.push(head); }
             const entry = el('li', 'directory-entry damage-entry sent-doc');
+            entry.dataset.id = item.id;
             const text = el('span', 'directory-entry-name');
             const isReport = item.kind === REPORT_KIND;
             const who = isReport ? [item.companion_name ? `für Begleitperson ${item.companion_name}` : '', item.patient_name ? (item.companion_name ? `Hauptpatient/in ${item.patient_name}` : item.patient_name) : '', item.patient_nr ? `Patient ${item.patient_nr}` : '', `Termin ${dayText(item.date)}`].filter(Boolean).join(' · ') : [item.patient_nr ? `Patient ${item.patient_nr}` : '', item.patient_name].filter(Boolean).join(' · ');
-            text.append(el('strong', '', isReport ? (item.assignment_id ? 'Bericht über Termin' : 'Bericht über den Tag') : item.kind), el('small', '', [who, !isReport && item.date ? `Termin ${dayText(item.date)}` : '', item.pages ? `${item.pages} ${item.pages === 1 ? 'Seite' : 'Seiten'}` : ''].filter(Boolean).join(' · ')));
+            text.append(el('strong', '', isReport ? (item.assignment_id ? 'Bericht über Termin' : 'Bericht über den Tag') : item.kind), el('small', '', [who, !isReport && item.date ? `Termin ${dayText(item.date)}` : '', item.pages ? `${item.pages} ${item.pages === 1 ? 'Seite' : 'Seiten'}` : '', item.edited_at ? `geändert ${dayText(String(item.edited_at).slice(0, 10))}` : ''].filter(Boolean).join(' · ')));
             if (item.warnings?.length) text.append(el('small', 'sent-doc-warning', item.warnings.join(' ')));
+            const state = el('small', `sent-doc-edit${editable(item) ? ' is-open' : editPending(item) ? ' is-pending' : ''}`, editStateText(item));
+            text.append(state);
             const side = el('span', 'vehicle-entry-actions');
             const [status, label] = STATUS[item.status] || STATUS.neu;
-            const state = el('span', 'status-pill', label);
-            state.dataset.status = status;
-            side.append(state);
+            const pill = el('span', 'status-pill', label);
+            pill.dataset.status = status;
+            side.append(pill);
             if (item.file_path) {
                 const view = el('button', 'button-quiet', 'Ansehen');
                 view.type = 'button';
@@ -100,7 +190,7 @@ window.PortalDocs = (function () {
                 side.append(view);
             }
             if (isReport && item.body) {
-                // Eigener Bericht: als PDF öffnen (drucken oder speichern) und – mit Auftrag – jederzeit bearbeiten.
+                // Eigener Bericht: als PDF öffnen (drucken oder speichern), als Word – und bearbeiten (R101: jeder eigene Bericht, nicht nur mit Auftrag).
                 const pdf = el('button', 'button-quiet doc-report-pdf', 'Ansehen · Drucken');
                 pdf.title = 'Als PDF öffnen – ansehen, drucken oder speichern';
                 pdf.type = 'button';
@@ -111,22 +201,64 @@ window.PortalDocs = (function () {
                 word.type = 'button';
                 word.addEventListener('click', () => saveReportWord(item, word));
                 side.append(word);
-                if (item.assignment_id) {
-                    const edit = el('button', 'button-quiet doc-report-edit', 'Bearbeiten');
-                    edit.type = 'button';
-                    edit.addEventListener('click', () => { reportJobId = item.assignment_id; core.goTo('docReport'); });
-                    side.append(edit);
-                }
             }
-            if (item.status === 'neu') {
+            if (editable(item)) {
+                const edit = el('button', 'button-secondary doc-edit', isReport ? 'Bearbeiten' : 'Neu scannen');
+                edit.type = 'button';
+                edit.title = isReport ? 'Bericht korrigieren oder ergänzen' : 'Die Seiten neu fotografieren – die neue Datei ersetzt die alte, das Büro prüft sie noch einmal';
+                edit.addEventListener('click', () => { if (isReport) openReportDocument(item); else { pending = { replace: item }; core.goTo('docNew'); } });
+                side.append(edit);
+                if (!isReport) {
+                    const note = el('button', 'button-quiet doc-note-edit', item.note ? 'Hinweis ändern' : 'Hinweis');
+                    note.type = 'button';
+                    note.addEventListener('click', () => editNote(item, note));
+                    side.append(note);
+                }
+            } else if (!editPending(item)) {
+                const ask = el('button', 'button-secondary doc-ask-edit', item.edit_decision === 'abgelehnt' ? 'Erneut anfragen' : 'Korrektur anfragen');
+                ask.type = 'button';
+                ask.addEventListener('click', () => requestEdit(item, ask));
+                side.append(ask);
+            }
+            if (item.status === 'neu' && editable(item)) {
                 const remove = el('button', 'button-quiet-danger', 'Löschen');
                 remove.type = 'button';
                 remove.addEventListener('click', () => removeDocument(item, remove));
                 side.append(remove);
             }
             entry.append(text, side);
-            return entry;
-        }));
+            rows.push(entry);
+        });
+        list.replaceChildren(...rows);
+    }
+
+    // R101: Hinweis an das Büro zu einer gesendeten Unterlage ändern.
+    async function editNote(item, button) {
+        const text = await askNote(item);
+        if (text === null) return;
+        button.disabled = true;
+        const { data, error } = await client.from('tt_documents').update({ note: text.slice(0, 500) }).eq('id', item.id).select('id, status, note');
+        button.disabled = false;
+        if (error || !(data || []).length) { toast(`Nicht gespeichert: ${error ? TerminCloud.germanError(error) : 'Bearbeiten ist nicht (mehr) freigegeben.'}`, 'error'); return; }
+        Object.assign(item, data[0]);
+        toast('Hinweis gespeichert – das Büro sieht die Unterlage wieder als „neu“.', 'success');
+        renderList();
+    }
+    function askNote(item) {
+        return new Promise(resolve => {
+            const dialog = el('dialog', 'confirm-dialog');
+            dialog.append(el('h2', '', 'Hinweis an das Büro'));
+            const input = el('textarea', ''); input.rows = 3; input.maxLength = 500; input.value = item.note || ''; input.placeholder = 'Zum Beispiel: Original liegt im Auto';
+            const buttons = el('div', 'modal-buttons');
+            const cancel = el('button', 'button-secondary', 'Abbrechen'); cancel.type = 'button'; cancel.addEventListener('click', () => { dialog.close(); resolve(null); });
+            const save = el('button', 'button-primary', 'Speichern'); save.type = 'button'; save.addEventListener('click', () => { dialog.close(); resolve(input.value.trim()); });
+            buttons.append(cancel, save);
+            dialog.append(input, buttons);
+            dialog.addEventListener('close', () => { dialog.remove(); resolve(null); });
+            document.body.append(dialog);
+            dialog.showModal();
+            input.focus();
+        });
     }
 
     // Bericht als PDF (gleiches Blatt wie im Büro): öffnet in einem neuen Fenster – dort drucken oder speichern.
@@ -287,7 +419,18 @@ window.PortalDocs = (function () {
         list.append(other);
         const direct = pending;
         pending = null;
-        if (direct?.retake) {
+        if (direct?.replace) {
+            // R101: Eine gesendete Unterlage neu scannen – Patient, Art und Termin bleiben, die neue Datei ersetzt die alte.
+            const item = direct.replace;
+            draft.replaceDoc = item;
+            draft.source = sourceOfDocument(item);
+            draft.kind = KINDS.includes(item.kind) ? item.kind : KINDS[KINDS.length - 1];
+            $('docNote').value = item.note || '';
+            $('docPatientLine').textContent = patientLine();
+            $('docCameraLabel').textContent = 'Seite fotografieren';
+            wizard.show(3);
+            toast(`Du scannst „${item.kind}“ für ${item.patient_name || `Patient ${item.patient_nr}`} neu – die neue Datei ersetzt die bisherige.`, 'info');
+        } else if (direct?.retake) {
             // Die Einsatzleitung bittet um eine neue Aufnahme: Patient, Arzt, Datum und Art sind schon bekannt.
             const known = direct.retake.context || {};
             draft.requestId = direct.retake.id;
@@ -789,6 +932,19 @@ window.PortalDocs = (function () {
             const upload = await client.storage.from('dokumente').upload(path, pdf, { contentType: 'application/pdf' });
             if (upload.error) throw upload.error;
             const text = draft.pages.map((page, index) => page.text ? `--- Seite ${index + 1} ---\n${page.text.trim()}` : '').filter(Boolean).join('\n\n').slice(0, 60000);
+            if (draft.replaceDoc) {
+                // R101: bestehende Unterlage ersetzen – die alte Datei bleibt als Original (original_path setzt die Datenbank).
+                const { data: rows, error: replaceError } = await client.from('tt_documents').update({ file_path: path, file_bytes: pdf.size, pages: draft.pages.length, text_content: text, warnings: found, note: $('docNote').value.trim(), status: 'neu' })
+                    .eq('id', draft.replaceDoc.id).select('id');
+                if (replaceError || !(rows || []).length) { await client.storage.from('dokumente').remove([path]); throw replaceError || new Error('Diese Unterlage ist nicht (mehr) zum Bearbeiten freigegeben – bitte „Korrektur anfragen“ in der Liste.'); }
+                stopOcr();
+                draft = null;
+                await load();
+                await core.showSuccess('Neu gesendet', `${session.kind}${source.patientName ? ` für ${source.patientName}` : ''}`);
+                toast('Unterlage neu gesendet – das Büro prüft sie noch einmal.', 'success');
+                core.goTo('docs');
+                return;
+            }
             const documentId = crypto.randomUUID();
             const { error } = await client.from('tt_documents').insert({
                 id: documentId, patient_nr: source.patientNr, patient_name: source.patientName, patient_birth: source.patientBirth || '', date: source.date, doctor: source.doctor,
@@ -959,10 +1115,20 @@ window.PortalDocs = (function () {
         }));
     }
 
-    function openReportFor(job) {
+    // R101: Einen gesendeten Bericht aus der Liste heraus bearbeiten – auch wenn der Auftrag nicht mehr in der App ist.
+    let reportDocument = null;
+    function openReportDocument(item) {
+        reportDocument = item;
+        core.goTo('docReport');
+    }
+    function sourceOfDocument(item) {
+        return { assignmentId: item.assignment_id || null, appointmentId: item.appointment_id || null, date: item.date || String(item.created_at || '').slice(0, 10), time: '',
+            patientNr: String(item.patient_nr || '').trim(), patientName: String(item.patient_name || '').trim(), patientBirth: String(item.patient_birth || '').trim(), doctor: String(item.doctor || '').trim(), title: '' };
+    }
+    function openReportFor(job, existingDocument = null) {
         const profile = core.profile();
-        reportSource = sourceOf(job);
-        reportExisting = reportOf(job.id);
+        reportSource = job ? sourceOf(job) : sourceOfDocument(existingDocument);
+        reportExisting = existingDocument || reportOf(job.id);
         // Bearbeiten geht immer. War der Bericht schon geprüft, bekommt ihn das Büro danach noch einmal als „neu“.
         const checked = Boolean(reportExisting && reportExisting.status !== 'neu');
         const locked = false;
@@ -985,12 +1151,15 @@ window.PortalDocs = (function () {
         if ($('reportWord')) $('reportWord').hidden = !reportExisting;
         $('reportState').textContent = checked ? 'Das Büro hat diesen Bericht schon geprüft. Du kannst ihn trotzdem ändern – das Büro bekommt ihn dann noch einmal als „neu“.'
             : reportExisting ? 'Zu diesem Termin hast du schon einen Bericht gesendet – du kannst ihn hier ändern.'
-            : jobDone(job) ? '' : 'Dieser Termin läuft noch. Du kannst den Bericht schon schreiben und nach dem Termin senden.';
+            : !job || jobDone(job) ? '' : 'Dieser Termin läuft noch. Du kannst den Bericht schon schreiben und nach dem Termin senden.';
         if (!locked) $('reportBody').focus({ preventScroll: true });
         window.scrollTo({ top: 0 });
     }
 
     function openReport() {
+        const item = reportDocument;
+        reportDocument = null;
+        if (item) { openReportFor(item.assignment_id ? core.jobs().find(job => job.id === item.assignment_id) || null : null, item); return; }
         const direct = reportJobId && core.jobs().find(job => job.id === reportJobId);
         reportJobId = '';
         if (direct) { openReportFor(direct); return; }
@@ -1031,7 +1200,7 @@ window.PortalDocs = (function () {
                 changed = await client.from('tt_documents').update({ ...again, edited_at: new Date().toISOString() }).eq('id', reportExisting.id).select('id');
                 if (changed.error && missingColumn(changed.error)) changed = await client.from('tt_documents').update(withoutColumn({ ...again, edited_at: new Date().toISOString() })).eq('id', reportExisting.id).select('id');
                 if (changed.error && /edited_at/i.test(changed.error.message || '')) changed = await client.from('tt_documents').update(reportExisting.status === 'neu' ? fields : again).eq('id', reportExisting.id).select('id');
-                if (!changed.error && !(changed.data || []).length) throw new Error('Das Büro hat diesen Bericht schon geprüft. Ändern ist in der Datenbank dafür noch nicht freigeschaltet (Update 25) – bitte sag der Einsatzleitung Bescheid.');
+                if (!changed.error && !(changed.data || []).length) throw new Error('Dieser Bericht ist nicht (mehr) zum Bearbeiten freigegeben – bitte „Korrektur anfragen“ in der Liste.');
             }
             const insertRow = { ...fields, kind: REPORT_KIND, pages: 0, assignment_id: source.assignmentId || null, appointment_id: source.appointmentId || null,
                 uploader_id: profile.id, uploader_name: profile.full_name || profile.email || '', status: 'neu' };

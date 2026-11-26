@@ -22,7 +22,8 @@
     // Geladen wird ohne den erkannten Text (text_content): Mit ganzen Papierakten wäre er für alle Unterlagen zusammen zu groß –
     // die Suche im Text läuft dann in der Datenbank (Update 29). Kennt die Datenbank die Spalten der Papierakte noch nicht,
     // wird wie früher alles geladen (fullText) und hier auf der Seite gesucht.
-    const COLUMNS = 'id, created_at, patient_nr, patient_name, patient_birth, date, doctor, appointment_id, assignment_id, kind, note, body, pages, file_path, file_bytes, warnings, uploader_id, uploader_name, status, checked_at, checked_by, forwarded_at, forwarded_to, forwarded_by, replaced_by, edited_at, title, specialty, import_id, original_path, enhanced_at, companion_name';
+    const COLUMNS = 'id, created_at, patient_nr, patient_name, patient_birth, date, doctor, appointment_id, assignment_id, kind, note, body, pages, file_path, file_bytes, warnings, uploader_id, uploader_name, status, checked_at, checked_by, forwarded_at, forwarded_to, forwarded_by, replaced_by, edited_at, title, specialty, import_id, original_path, enhanced_at, companion_name, edit_requested_at, edit_request_note, edit_decision, edit_decided_by, edit_allowed_until, edit_allowed_by';
+    const EDIT_COLUMNS = ', edit_requested_at, edit_request_note, edit_decision, edit_decided_by, edit_allowed_until, edit_allowed_by';
     const ORDER_KEY = 'terminTool.akte.order';
     const HANDOVER_KEY = 'terminTool.akte.patient';      // Übergabe an „Papierakte einlesen“ (bleibt in diesem Tab, steht nicht in der Adresse)
     const VISIT_STATUS = { offen: ['bekannt', 'offen'], losgefahren: ['in Arbeit', 'unterwegs'], beendet: ['erledigt', 'beendet'], alleine: ['erledigt', 'Patient ging alleine'], storniert: ['offen', 'storniert'] };
@@ -127,7 +128,7 @@
     // ---------- Laden ----------
     // Alle Unterlagen, neueste zuerst – in Blöcken, weil die Datenbank höchstens 1000 Zeilen auf einmal liefert.
     async function loadDocuments() {
-        for (const columns of [COLUMNS, COLUMNS.replace(', companion_name', ''), '*']) {   // ohne Update 55 fehlt companion_name
+        for (const columns of [COLUMNS, COLUMNS.replace(EDIT_COLUMNS, ''), COLUMNS.replace(EDIT_COLUMNS, '').replace(', companion_name', ''), '*']) {   // ohne Update 61 fehlen edit_*, ohne 55 companion_name
             const rows = [];
             let failed = null;
             for (let from = 0; ; from += PAGE_SIZE) {
@@ -1034,7 +1035,40 @@
     }
 
     // Auf Bitte neu fotografiert: Hinweis ganz oben – neue Aufnahme öffnen, alte löschen, als gesehen abhaken.
+    // R101: Korrekturanfragen der Dolmetscher – eine Unterlage älter als 14 Tage soll noch einmal bearbeitet werden.
+    // Einsatzleitung oder Sekretariat geben für 48 Stunden frei oder lehnen ab; der Dolmetscher bekommt eine Mitteilung.
+    function renderEditRequests() {
+        const list = $('editRequests');
+        if (!list) return;
+        const open = documents.filter(doc => doc.edit_requested_at && !doc.edit_decision).sort((a, b) => String(a.edit_requested_at).localeCompare(String(b.edit_requested_at)));
+        list.hidden = !open.length;
+        list.replaceChildren(...open.map(doc => {
+            const row = el('li', 'vehicle-entry request-note edit-request');
+            const meta = el('span', 'doc-meta');
+            meta.append(el('strong', null, `Korrekturanfrage: ${docTitle(doc)}${clean(doc.patient_name) ? ` · ${clean(doc.patient_name)}` : ''}`),
+                el('small', null, `von ${clean(doc.uploader_name) || 'unbekannt'} am ${formatStamp(doc.edit_requested_at)} · Unterlage vom ${formatStamp(doc.created_at).slice(0, 10)}${clean(doc.edit_request_note) ? ` · „${clean(doc.edit_request_note)}“` : ''}`));
+            const actions = el('span', 'vehicle-entry-actions');
+            actions.append(button('button-quiet', 'Ansehen', node => openDocument(doc, node)));
+            actions.append(button('button-primary fleet-end-button', 'Erlauben (48 Std.)', node => decideEdit(doc, true, node)));
+            actions.append(button('button-quiet-danger', 'Ablehnen', node => decideEdit(doc, false, node)));
+            row.append(pill('offen', 'Korrektur'), meta, actions);
+            return row;
+        }));
+    }
+    async function decideEdit(doc, allow, node) {
+        node.disabled = true;
+        const { data, error } = await client.rpc('tt_document_edit_decide', { p_id: doc.id, p_allow: allow, p_hours: 48 });
+        if (error) { node.disabled = false; showToast(/does not exist|schema cache|could not find/i.test(error.message || '') ? 'Dafür fehlt in der Datenbank noch Update 61 (supabase/update-61.sql).' : TerminCloud.germanError(error), 'error'); return; }
+        Object.assign(doc, { edit_decision: allow ? 'erlaubt' : 'abgelehnt', edit_allowed_until: data?.allowed_until || null });
+        const until = data?.allowed_until ? new Date(data.allowed_until).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        TerminCloud.callFunction?.({ action: 'notify', audience: 'einzeln', recipientIds: [doc.uploader_id], title: allow ? 'Korrektur freigegeben' : 'Korrektur nicht freigegeben',
+            body: `${docTitle(doc)}${clean(doc.patient_name) ? ` · ${clean(doc.patient_name)}` : ''}${allow ? ` – du kannst bis ${until} Uhr bearbeiten (Unterlagen › Bearbeiten).` : ' – bitte sprich mit der Einsatzleitung.'}` });
+        showToast(allow ? `Freigegeben bis ${until} Uhr – ${clean(doc.uploader_name) || 'die Person'} bekommt eine Mitteilung.` : 'Abgelehnt – die Person bekommt eine Mitteilung.', 'success');
+        render();
+    }
+
     function renderRequestNotes() {
+        renderEditRequests();
         const list = $('requestNotes');
         const answered = window.PhotoRequest ? PhotoRequest.unseen().filter(item => item.kind === 'unterlage') : [];
         list.hidden = !answered.length;

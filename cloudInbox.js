@@ -203,6 +203,8 @@
         (counts.urgent || []).forEach(item => add(`urgent:${item.id}`, `EILMELDUNG · ${item.name}`, item.text, `nachrichten.html?an=${encodeURIComponent(item.threadId)}`));
         (counts.fuelReturns || []).forEach(item => add(`fuel:${item.id}`, `Tankkarte abgegeben · ${item.name}`, item.text, `nachrichten.html?an=${encodeURIComponent(item.threadId)}`,
             TerminCloud.isAdmin(profile) && item.refId ? { label: 'Karte ins Büro zurücknehmen', run: () => takeBackFuelCard(item) } : null));
+        (counts.editRequests || []).forEach(item => add(`edit:${item.id}`, `Korrekturanfrage · ${item.name}`, `${item.kind}${item.patient ? ` · ${item.patient}` : ''}${item.note ? ` – „${item.note}“` : ''} (älter als 14 Tage)`, 'neueBerichte.html',
+            { label: 'Erlauben (48 Std.)', run: () => allowEdit(item) }));
         (counts.replies || []).forEach(item => add(`reply:${item.id}`, `Stellungnahme · ${item.name}`, `Zur Meldung „${{ unsauber: 'nicht sauber', tank: 'Tank fast leer', schaden: 'neuer Schaden', hinweis: 'Hinweis' }[item.kind] || 'Hinweis'}“ ${item.plate ? `am ${item.plate} ` : ''}– bitte bestätigen oder verwerfen.`, 'fahrzeugakte.html?ansicht=fahrerakte'));
         if ((counts.driverNotes || 0) > (counts.replies || []).length) add(`notes:${counts.driverNotes}`, 'Meldungen über Vorfahrer', `${counts.driverNotes - (counts.replies || []).length} neu (nicht sauber, Tank leer oder Schaden)`, 'fahrzeugakte.html?ansicht=fahrerakte');
         if (counts.damages) add(`damages:${counts.damages}`, 'Schäden', `${counts.damages} ${counts.damages === 1 ? 'offener Schaden' : 'offene Schäden'}`, 'fahrzeugakte.html?ansicht=uebersicht');
@@ -257,6 +259,17 @@
         });
         document.body.append(dialog);
         dialog.showModal();
+        return true;
+    }
+    // R101: Korrektur freigeben (48 Stunden) – Einsatzleitung oder Sekretariat; der Dolmetscher bekommt eine Mitteilung.
+    async function allowEdit(item) {
+        const client = TerminCloud.client;
+        const { data, error } = await client.rpc('tt_document_edit_decide', { p_id: item.id, p_allow: true, p_hours: 48 });
+        if (error) { if (typeof showToast === 'function') showToast(/does not exist|schema cache|could not find/i.test(error.message || '') ? 'Dafür fehlt in der Datenbank noch Update 61 (supabase/update-61.sql).' : TerminCloud.germanError(error), 'error'); return false; }
+        const until = data?.allowed_until ? new Date(data.allowed_until).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        TerminCloud.callFunction?.({ action: 'notify', audience: 'einzeln', recipientIds: [item.uploaderId], title: 'Korrektur freigegeben', body: `${item.kind}${item.patient ? ` · ${item.patient}` : ''} – du kannst bis ${until} Uhr bearbeiten (Unterlagen › Bearbeiten).` });
+        if (typeof showToast === 'function') showToast(`Freigegeben bis ${until} Uhr – ${item.name} bekommt eine Mitteilung.`, 'success');
+        window.setTimeout(refreshCloudInbox, 500);
         return true;
     }
     // Tankkarte vom Dolmetscher nehmen (Admin): zurück ins Büro, Nachricht als gelesen vermerken.

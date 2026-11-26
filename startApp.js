@@ -217,6 +217,7 @@
         list.append(
             ...(countsOnline.doctor ? [todoItem('Meldungen des Arztes ansehen und beantworten', countsOnline.doctor, '#arzt')] : []),
             ...(countsOnline.corrections ? [todoItem('Korrekturen der Dolmetscher ansehen', countsOnline.corrections, '#korrekturen')] : []),
+            ...((countsOnline.editRequests || []).length ? [todoItem('Korrekturanfragen der Dolmetscher freigeben (Unterlagen älter als 14 Tage)', countsOnline.editRequests.length, 'neueBerichte.html')] : []),
             ...(countsOnline.chat ? [todoItem('Neue Nachrichten der Dolmetscher', countsOnline.chat, 'nachrichten.html')] : []),
             ...(countsOnline.appointments ? [todoItem('Neue Termine der Dolmetscher eintragen', countsOnline.appointments, 'neueTermine.html')] : []),
             todoItem('Neue Berichte (Dolmetscher, Krankenhaus)', countsOnline.reports ?? countsOnline.documents ?? 0, 'neueBerichte.html'),

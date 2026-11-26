@@ -121,6 +121,9 @@ const TerminCloud = (() => {
         const newDocuments = await client.from('tt_documents').select('id, kind').eq('status', 'neu');
         // Aufgeteilt für das Menü: „Neue Berichte“ (Dolmetscher- und Arztberichte) und „Neue Rezepte“ (Rezepte, Überweisungen, Sonstiges).
         const newReports = newDocuments.error ? 0 : newDocuments.data.filter(item => ['Dolmetscherbericht', 'Arztbericht'].includes(item.kind)).length;
+        // R101: Korrekturanfragen – Dolmetscher möchten eine Unterlage/einen Bericht älter als 14 Tage bearbeiten (Update 61). Ohne Update: leer.
+        const editAsks = await client.from('tt_documents').select('id, kind, patient_name, uploader_id, uploader_name, edit_request_note, edit_requested_at, date').not('edit_requested_at', 'is', null).eq('edit_decision', '');
+        const editRequests = editAsks.error ? [] : editAsks.data.map(item => ({ id: item.id, kind: item.kind || 'Unterlage', name: item.uploader_name || 'Dolmetscher', uploaderId: item.uploader_id, patient: item.patient_name || '', note: String(item.edit_request_note || '').slice(0, 160), at: item.edit_requested_at, date: item.date }));
         // Auf Bitte neu geschickte Fotos (Schaden oder Meldung), die noch niemand angesehen hat. Fehlt die Tabelle noch, zählt es als 0.
         const newPhotos = await client.from('tt_requests').select('id, kind').eq('status', 'erledigt').is('seen_at', null);
         // Urlaubsanträge und neue Krankmeldungen/Notfälle der Festangestellten. Fehlt die Tabelle noch, zählt es als 0.
@@ -159,7 +162,7 @@ const TerminCloud = (() => {
             chat: unreadChat.error ? 0 : unreadChat.data.length,
             // Eilmeldungen (Update 49): ungelesene Hilfe-/Korrektur-Anfragen – rotes Band in allen Büro-Seiten
             urgent: unreadChat.error ? [] : unreadChat.data.filter(item => item.urgent).map(item => ({ id: item.id, kind: item.kind || '', name: item.sender_name || 'Dolmetscher', threadId: item.thread_id, text: String(item.body || '').split('\n')[0].slice(0, 160), at: item.created_at })),
-            corrections: corrections.error ? 0 : corrections.data.length, replies, fuelReturns };
+            corrections: corrections.error ? 0 : corrections.data.length, replies, fuelReturns, editRequests };
     }
 
     // ---------- Server-Funktion (Mitteilungen aufs Handy, Passwort neu vergeben) ----------
