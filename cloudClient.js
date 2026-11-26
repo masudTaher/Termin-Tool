@@ -134,6 +134,16 @@ const TerminCloud = (() => {
         // Ungelesene Chat-Nachrichten der Dolmetscher (Seite „Nachrichten“). Fehlt die Tabelle noch, zählt es als 0.
         let unreadChat = await client.from('tt_chat').select('id, urgent, kind, sender_name, thread_id, body, created_at, ref_id').eq('from_staff', false).is('read_at', null);
         if (unreadChat.error && /ref_id/i.test(unreadChat.error.message || '')) unreadChat = await client.from('tt_chat').select('id, urgent, kind, sender_name, thread_id, body, created_at').eq('from_staff', false).is('read_at', null);
+        // R104: Autos, die gerade draußen sind (offene Übergaben) – für die Auto-Glocke ab 14:30 Uhr.
+        const [openHandovers, vehicleRows] = await Promise.all([
+            client.from('tt_handovers').select('id, vehicle_id, driver_id, driver_name, date, start_time, keep_until, keep_reason, emergency').is('end_time', null),
+            client.from('tt_vehicles').select('id, plate, type, brand, station')
+        ]);
+        const carsOut = openHandovers.error ? [] : openHandovers.data.map(item => {
+            const vehicle = (vehicleRows.data || []).find(row => row.id === item.vehicle_id) || {};
+            return { id: item.id, name: item.driver_name || 'Fahrer', driverId: item.driver_id || null, plate: vehicle.plate || '?', type: vehicle.type === 'Mietwagen' ? 'Mietwagen' : 'Diplomatisch', brand: vehicle.brand || '',
+                since: String(item.start_time || '').slice(0, 5), date: item.date, keep: keepsOvernight(item) || Boolean(item.emergency), reason: item.emergency ? 'Notdienst' : item.keep_until ? 'über Nacht erlaubt' : '' };
+        }).sort((left, right) => Number(left.keep) - Number(right.keep) || String(left.name).localeCompare(String(right.name), 'de'));
         // R103: Problemmeldungen aus der App (Update 63) – offene zählen fürs Menü, ungesehene fürs Pop-up / die Glocke. Fehlt die Tabelle: leer.
         const feedbackRows = await client.from('tt_feedback').select('id, profile_name, area, text, status, seen_at, created_at').neq('status', 'erledigt').order('created_at', { ascending: false }).limit(50);
         const feedbackOpen = feedbackRows.error ? [] : feedbackRows.data;
@@ -168,7 +178,7 @@ const TerminCloud = (() => {
             // R102: alle ungelesenen Nachrichten mit Text – für die Mitteilung von der Seite (Name, Text, Uhrzeit, ein Tipp öffnet das Gespräch)
             chatNew: unreadChat.error ? [] : unreadChat.data.map(item => ({ id: item.id, kind: item.kind || '', urgent: Boolean(item.urgent), name: item.sender_name || 'Dolmetscher', threadId: item.thread_id, text: String(item.body || '').replace(/\s+/g, ' ').trim().slice(0, 220), at: item.created_at })),
             corrections: corrections.error ? 0 : corrections.data.length, replies, fuelReturns, editRequests,
-            feedback: feedbackOpen.length, feedbackUnseen: feedbackOpen.filter(item => !item.seen_at).length,
+            carsOut, feedback: feedbackOpen.length, feedbackUnseen: feedbackOpen.filter(item => !item.seen_at).length,
             feedbackNew: feedbackOpen.filter(item => !item.seen_at).map(item => ({ id: item.id, name: item.profile_name || 'Dolmetscher', area: item.area, text: String(item.text || '').slice(0, 160), at: item.created_at })) };
     }
 

@@ -183,6 +183,8 @@
             if ((counts.feedbackUnseen || 0) > (seen.feedbackUnseen || 0)) { const item = (counts.feedbackNew || [])[0]; messages.push([item ? `${item.name} meldet ein Problem (${item.area}): ${item.text}` : 'Neue Problemmeldung aus der App', 'technik.html']); }
         }
         try { localStorage.setItem(SEEN_KEY, JSON.stringify(counts)); } catch (error) { /* ohne Speicher gibt es nur die Schilder */ }
+        // R104: Auto-Glocke – wer hat noch ein Auto (ab 14:30 Uhr sichtbar), dazu um 14:30 und 16:30 Uhr eine Karte von der Seite.
+        if (window.AppCars) { window.AppCars.set(TerminCloud.isStaff(profile) ? (counts.carsOut || []) : []); noticeCars(counts.carsOut || []); }
         // R102: Glocke oben rechts – auf jeder Seite dieselbe Liste wie im Start-Pop-up.
         if (window.AppInbox) window.AppInbox.setItems(TerminCloud.isStaff(profile) ? inboxItems(counts, profile) : []);
         // R102: Neue Nachricht eines Dolmetschers – Karte von der Seite mit Name und Text (nicht auf „Nachrichten“, dort macht es der Chat selbst).
@@ -210,6 +212,24 @@
         [/fahrzeugakte/, 'Fuhrpark', 'car'], [/team\.html/, 'Team', 'info'], [/abrechnung/, 'Abrechnung', 'info'], [/festangestellte/, 'Festangestellte', 'info'],
         [/neueRezepte|neueBerichte|patienten/, 'Neue Unterlage', 'doc'], [/neueTermine/, 'Neuer Termin', 'job'], [/nachrichten/, 'Nachricht', 'chat'], [/#korrekturen/, 'Korrektur', 'info'], [/#arzt/, 'Arzt', 'info'], [/technik/, 'Problemmeldung', 'warn']
     ];
+
+    // ---------- R104: Karte „Autos noch draußen“ um 14:30 und 16:30 Uhr (je einmal am Tag in diesem Browser) ----------
+    const CARS_NOTICE_KEY = 'office.notices.cars';
+    function noticeCars(list) {
+        const due = list.filter(item => !item.keep);
+        if (!due.length || !window.Notices) return;
+        const now = new Date(); const minutes = now.getHours() * 60 + now.getMinutes();
+        const slot = minutes >= 16 * 60 + 30 ? '1630' : minutes >= 14 * 60 + 30 ? '1430' : '';
+        if (!slot) return;
+        const key = `${TerminCloud.todayIso()}:${slot}`;
+        let done = [];
+        try { done = JSON.parse(localStorage.getItem(CARS_NOTICE_KEY) || '[]'); } catch (error) { done = []; }
+        if (done.includes(key)) return;
+        try { localStorage.setItem(CARS_NOTICE_KEY, JSON.stringify([...done.filter(item => item.startsWith(TerminCloud.todayIso())), key])); } catch (error) { /* dann beim nächsten Mal */ }
+        const short = due.slice(0, 4).map(item => `${item.name.split(' ')[0]} · ${item.plate}${item.type === 'Mietwagen' ? ' (Miet)' : ''}`).join(' · ');
+        window.Notices.show({ id: `cars:${key}`, kind: 'warn', icon: 'car', title: `${due.length} ${due.length === 1 ? 'Auto' : 'Autos'} noch draußen`, text: `${short}${due.length > 4 ? ` · +${due.length - 4}` : ''}`, verbatim: true, openLabel: 'Wer muss abgeben? ›', onOpen: () => window.AppCars?.open(), duration: 15000 });
+        window.AppInbox?.ring();
+    }
 
     // ---------- R102: Karte von der Seite bei neuen Nachrichten ----------
     // Gemerkt wird je Sitzung, welche Nachrichten schon gemeldet wurden – ein Seitenwechsel meldet sie nicht noch einmal.

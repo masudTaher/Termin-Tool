@@ -249,7 +249,92 @@
         document.getElementById('navCollapse').addEventListener('click', toggleNav);
         applyNav();
         buildInbox();
+        buildCarsBell();
         buildQuickOpen();
+    }
+
+    // ---------- R104: Auto-Glocke ab 14:30 Uhr ----------
+    // Neben der Glocke: Auto mit Zähler – wie viele Autos noch draußen sind. Ein Klick zeigt kurz und knapp, wer welches Auto
+    // (Mietwagen / Diplomatisch) noch abgeben muss. Autos, die über Nacht bleiben dürfen (früher Termin, Notdienst), stehen
+    // grau darunter und zählen nicht. Die Liste liefert cloudInbox.js (AppCars.set).
+    const CARS_FROM = 14 * 60 + 30;
+    let carsList = [];
+    const minutesNow = () => { const now = new Date(); return now.getHours() * 60 + now.getMinutes(); };
+    function buildCarsBell() {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'carsBell';
+        button.className = 'cars-bell';
+        button.hidden = true;
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-controls', 'carsPanel');
+        button.innerHTML = `${ICONS.car}<i class="cars-bell-ring" aria-hidden="true">${ICONS.bell}</i><b class="cars-bell-count" hidden></b>`;
+        const panel = document.createElement('div');
+        panel.id = 'carsPanel';
+        panel.className = 'cars-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-labelledby', 'carsPanelTitle');
+        panel.hidden = true;
+        panel.innerHTML = `<header class="cars-panel-head"><h2 id="carsPanelTitle">Autos noch draußen</h2><button type="button" class="cars-panel-close" id="carsPanelClose" aria-label="Schließen">×</button></header>
+            <ul class="cars-list" id="carsList"></ul>
+            <footer class="cars-panel-foot"><a href="fahrzeuge.html" class="button-secondary">Zu den Übergaben</a><a href="nachrichten.html" class="button-secondary">Nachricht schreiben</a></footer>`;
+        document.body.append(button, panel);
+        const setOpen = open => {
+            panel.hidden = !open;
+            button.setAttribute('aria-expanded', String(open));
+            if (open) { renderCars(); window.setTimeout(() => document.getElementById('carsPanelClose').focus(), 30); }
+        };
+        button.addEventListener('click', () => setOpen(panel.hidden));
+        document.getElementById('carsPanelClose').addEventListener('click', () => setOpen(false));
+        document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
+        document.addEventListener('click', event => { if (!panel.hidden && !panel.contains(event.target) && !button.contains(event.target)) setOpen(false); });
+        const refresh = () => {
+            const due = carsList.filter(item => !item.keep);
+            const show = carsList.length > 0 && (minutesNow() >= CARS_FROM || button.dataset.force === '1');
+            button.hidden = !show;
+            const badge = button.querySelector('.cars-bell-count');
+            badge.hidden = !due.length; badge.textContent = String(due.length);
+            button.classList.toggle('is-due', due.length > 0);
+            button.title = due.length ? `${due.length} ${due.length === 1 ? 'Auto ist' : 'Autos sind'} noch draußen – wer muss noch abgeben?` : 'Alle Autos, die draußen sind, dürfen über Nacht bleiben';
+            button.setAttribute('aria-label', button.title);
+            if (!show && !panel.hidden) setOpen(false);
+            if (!panel.hidden) renderCars();
+        };
+        window.setInterval(refresh, 60000);
+        window.AppCars = {
+            set(list) { carsList = Array.isArray(list) ? list : []; refresh(); },
+            // Öffnen erst nach dem laufenden Klick – sonst schließt der „Klick außerhalb“ das Fenster sofort wieder.
+            open: () => { button.dataset.force = '1'; refresh(); window.setTimeout(() => setOpen(true), 0); }, close: () => setOpen(false),
+            due: () => carsList.filter(item => !item.keep), all: () => carsList.slice()
+        };
+    }
+    function renderCars() {
+        const list = document.getElementById('carsList');
+        if (!list) return;
+        const typeShort = type => type === 'Mietwagen' ? 'Mietwagen' : 'Dipl.';
+        list.replaceChildren(...carsList.map(item => {
+            const row = document.createElement('li');
+            row.className = `cars-item${item.keep ? ' is-allowed' : ''}`;
+            const name = document.createElement('strong'); name.textContent = item.name;
+            const car = document.createElement('span'); car.className = 'cars-item-car';
+            car.textContent = `${item.plate} · ${typeShort(item.type)}`;
+            car.setAttribute('data-no-i18n', '');
+            const meta = document.createElement('small');
+            meta.textContent = item.keep ? (item.reason || 'darf bleiben') : (item.since ? `seit ${item.since} Uhr` : '');
+            row.append(name, car, meta);
+            if (item.driverId) {
+                const link = document.createElement('a');
+                link.href = `nachrichten.html?an=${encodeURIComponent(item.driverId)}`;
+                link.className = 'cars-item-chat';
+                link.title = `${item.name} anschreiben`;
+                link.setAttribute('aria-label', `${item.name} anschreiben`);
+                link.innerHTML = ICONS.message;
+                row.append(link);
+            }
+            return row;
+        }));
+        if (!carsList.length) { const empty = document.createElement('li'); empty.className = 'cars-empty'; empty.textContent = 'Alle Autos sind zurück.'; list.append(empty); }
     }
 
     // ---------- R102: Glocke oben rechts + Einschub „Eingang“ ----------
