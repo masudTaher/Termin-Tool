@@ -98,7 +98,8 @@
         patients: icon('<path d="M7.500 3.500H14l4.500 4.500V19a1.500 1.500 0 0 1-1.500 1.500H7.500A1.500 1.500 0 0 1 6 19V5a1.500 1.500 0 0 1 1.500-1.500z"/><path d="M14 3.500V8h4.500"/><path d="M9 12.500h6M9 16h4"/>'),
         collapse: icon('<path d="M14.5 7.5 10 12l4.5 4.5"/><path d="M19 5v14"/>'),
         search: icon('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
-        bell: icon('<path d="M6 9.5a6 6 0 0 1 12 0c0 4.5 2 5.5 2 6.5H4c0-1 2-2 2-6.5z"/><path d="M10 19.5a2 2 0 0 0 4 0"/>')
+        bell: icon('<path d="M6 9.5a6 6 0 0 1 12 0c0 4.5 2 5.5 2 6.5H4c0-1 2-2 2-6.5z"/><path d="M10 19.5a2 2 0 0 0 4 0"/>'),
+        tool: icon('<path d="M14.5 6.5a3.5 3.5 0 0 0 4.3 4.3l-8.3 8.3a2 2 0 0 1-2.8-2.8l8.3-8.3a3.5 3.5 0 0 0-1.5-1.5z"/><path d="M15 4.5 19.5 9"/>')
     };
 
     // Vier Bereiche: Tagesablauf (Live-Tracking) · Patienten · Fahrzeuge · Dolmetscher – dazu die Verwaltung der Konten.
@@ -142,7 +143,8 @@
         { group: 'Verwaltung', items: [
             { page: 'team', href: 'team.html', label: 'Team', icon: ICONS.cloud },
             { page: 'pforte', href: 'pforte.html', label: 'Pforte', icon: ICONS.gate },
-            { page: 'arzt', href: 'arzt.html', label: 'Ärzte · PR', icon: ICONS.stetho }
+            { page: 'arzt', href: 'arzt.html', label: 'Ärzte · PR', icon: ICONS.stetho },
+            { page: 'technik', href: 'technik.html', label: 'Technik', icon: ICONS.tool, hint: 'Problemmeldungen aus der App' }
         ] }
     ];
 

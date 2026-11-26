@@ -422,7 +422,7 @@
         }
         if (doc.edited_at) meta.append(el('small', 'doc-edited', `Vom Dolmetscher geändert am ${formatStamp(doc.edited_at)}`));
         // Aus der Papierakte: geprüft wurde beim Einlesen – das steht schon in der Zeile darüber.
-        if (doc.checked_at && !imported) meta.append(el('small', null, `Geprüft am ${formatStamp(doc.checked_at)}${clean(doc.checked_by) ? ` von ${clean(doc.checked_by)}` : ''}`));
+        if (doc.checked_at && !imported) meta.append(el('small', null, clean(doc.checked_by) === 'automatisch' ? `In der Akte seit ${formatStamp(doc.checked_at)} (Dolmetscherbericht – ohne Prüfung)` : `Geprüft am ${formatStamp(doc.checked_at)}${clean(doc.checked_by) ? ` von ${clean(doc.checked_by)}` : ''}`));
         if (doc.forwarded_at) meta.append(el('small', null, `Weitergeleitet am ${formatStamp(doc.forwarded_at)}${clean(doc.forwarded_to) ? ` an ${clean(doc.forwarded_to)}` : ''}${clean(doc.forwarded_by) ? ` (${clean(doc.forwarded_by)})` : ''}`));
 
         const actions = el('span', 'vehicle-entry-actions');
@@ -1815,7 +1815,7 @@
     $('forwardDialog').addEventListener('close', () => { forwardRun += 1; forwardDocs = []; forwardFiles = null; });
 
     const HEADINGS = {
-        berichte: ['ONLINE · EINGANG', 'Neue Berichte', 'Berichte der Dolmetscher und hochgeladene Krankenhausberichte: ansehen, prüfen, weiterleiten. Danach liegen sie in der Patientenakte.'],
+        berichte: ['ONLINE · EINGANG', 'Neue Berichte', 'Hochgeladene Krankenhaus- und Arztberichte: ansehen, prüfen, weiterleiten. Berichte der Dolmetscher brauchen keine Prüfung – sie liegen sofort in der Patientenakte (Filter „Geprüft“ oder die Akte des Patienten).'],
         rezepte: ['ONLINE · EINGANG', 'Neue Rezepte', 'Rezepte nach Kategorie (Medikamente, Physiotherapie, Logopädie, Hilfsmittel), dazu Überweisungen und Sonstiges: ansehen, prüfen, weiterleiten.'],
         alles: ['ONLINE · PATIENTEN', 'Patienten und Unterlagen', 'Arztberichte, Rezepte, Überweisungen und Berichte der Dolmetscher – nach Patient geordnet.']
     };

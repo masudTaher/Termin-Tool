@@ -347,7 +347,7 @@ if (!window.TerminContact) {
         if (view === 'workdays') renderWorked();
         if (view === 'overtime') prepareOvertimeForm();
         if (view === 'messages') openMessages();
-        if (view === 'account') renderAccount();
+        if (view === 'account') { renderAccount(); window.PortalFeedback?.load(); }
         if (view === 'docs') window.PortalDocs?.open();
         if (view === 'docNew') window.PortalDocs?.startWizard();
         if (view === 'docReport') window.PortalDocs?.openReport();
@@ -3106,6 +3106,10 @@ if (!window.TerminContact) {
         body.id = 'helpText'; body.rows = 4; body.maxLength = 1500; body.placeholder = 'zum Beispiel: Die Rückgabe springt immer zurück zu Schritt 1.';
         body.value = preset.text || '';
         const context = el('p', 'help-context', helpContext());
+        // R103: Nicht eilig, aber die App macht etwas falsch? Dann die ruhige Meldung mit Funktion und Beschreibung.
+        const calm = el('button', 'button-quiet help-calm', 'Nicht eilig – Fehler in der App melden ›');
+        calm.type = 'button';
+        calm.addEventListener('click', () => { const text = body.value.trim(); dialog.close(); window.PortalFeedback?.open({ text }); });
         const status = el('p', 'gate-sheet-status');
         status.setAttribute('role', 'alert');
         const bar = el('div', 'modal-buttons');
@@ -3115,7 +3119,7 @@ if (!window.TerminContact) {
         ok.type = 'button';
         ok.id = 'helpSend';
         bar.append(cancel, ok);
-        dialog.append(title, hint, choices, label, body, context, status, bar);
+        dialog.append(title, hint, choices, label, body, context, window.PortalFeedback ? calm : '', status, bar);
         document.body.append(dialog);
         cancel.addEventListener('click', () => dialog.close());
         dialog.addEventListener('close', () => dialog.remove());
@@ -4538,8 +4542,10 @@ if (!window.TerminContact) {
             && (!jobFinished(item) || Boolean(since && item.finished_at && item.finished_at > since))).sort(jobOrder),
         profile: () => profile, jobs: () => jobsData, view: () => currentView,
         isFest: () => isFest(), refreshWorkdays: () => loadWorkdays(), refreshAccount: () => renderAccount(),
-        setProfile: fields => { if (profile) Object.assign(profile, fields); }
+        setProfile: fields => { if (profile) Object.assign(profile, fields); },
+        lastError: () => lastErrorText
     };
+    window.dispatchEvent(new CustomEvent('portalcore-ready'));
 
     refresh();
 })();

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+   <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Technik · Medical Office Bonn</title>
+      <link rel="stylesheet" href="style.css">
+      <script src="i18n.js"></script>
+      <script src="notices.js" defer></script>
+      <script src="appShell.js"></script>
+   </head>
+   <body data-page="technik">
+      <main class="container">
+         <div class="page-heading fleet-heading">
+            <div><p class="page-kicker">ONLINE · VERWALTUNG</p><h1>Technik · Problemmeldungen</h1><p>Was die Dolmetscher in der App unter „Problem melden“ schreiben: welche Funktion, was passiert ist, dazu Seite, Version und Browser. Hier den Stand setzen und antworten – die Person sieht die Antwort in ihrem Konto und bekommt sie als Nachricht.</p></div>
+            <div class="fleet-heading-actions">
+               <button type="button" id="techReload" class="button-secondary">Aktualisieren</button>
+            </div>
+         </div>
+         <p id="techStatus" class="workflow-status" role="status" aria-live="polite" hidden></p>
+
+         <div id="techApp" hidden>
+            <section class="directory-card" aria-labelledby="techListTitle">
+               <div class="appt-toolbar">
+                  <div class="view-switch" role="group" aria-label="Welche Meldungen zeigen">
+                     <button type="button" data-tech-filter="offen" aria-pressed="true">Offen <b id="techCountOpen">0</b></button>
+                     <button type="button" data-tech-filter="in Arbeit" aria-pressed="false">In Arbeit <b id="techCountWork">0</b></button>
+                     <button type="button" data-tech-filter="erledigt" aria-pressed="false">Erledigt <b id="techCountDone">0</b></button>
+                     <button type="button" data-tech-filter="alle" aria-pressed="false">Alle</button>
+                  </div>
+                  <label class="tracking-search"><span class="visually-hidden">Meldungen durchsuchen</span><input type="search" id="techSearch" placeholder="Suchen: Name, Funktion, Text …" autocomplete="off"></label>
+               </div>
+               <h2 id="techListTitle" class="visually-hidden">Problemmeldungen</h2>
+               <p id="techSummary" class="field-hint"></p>
+               <ul id="techList" class="directory-list tech-list"></ul>
+               <p class="field-hint">„Für den Entwickler kopieren“ legt die Meldung mit allen technischen Angaben in die Zwischenablage – zum Einfügen in eine Nachricht an den Entwickler. Patientendaten sind nie dabei.</p>
+            </section>
+         </div>
+      </main>
+
+      <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+      <script src="cloudConfig.js"></script>
+      <script src="cloudClient.js"></script>
+      <script src="cloudInbox.js"></script>
+      <script src="technikApp.js"></script>
+   </body>
+</html>

@@ -134,6 +134,9 @@ const TerminCloud = (() => {
         // Ungelesene Chat-Nachrichten der Dolmetscher (Seite „Nachrichten“). Fehlt die Tabelle noch, zählt es als 0.
         let unreadChat = await client.from('tt_chat').select('id, urgent, kind, sender_name, thread_id, body, created_at, ref_id').eq('from_staff', false).is('read_at', null);
         if (unreadChat.error && /ref_id/i.test(unreadChat.error.message || '')) unreadChat = await client.from('tt_chat').select('id, urgent, kind, sender_name, thread_id, body, created_at').eq('from_staff', false).is('read_at', null);
+        // R103: Problemmeldungen aus der App (Update 63) – offene zählen fürs Menü, ungesehene fürs Pop-up / die Glocke. Fehlt die Tabelle: leer.
+        const feedbackRows = await client.from('tt_feedback').select('id, profile_name, area, text, status, seen_at, created_at').neq('status', 'erledigt').order('created_at', { ascending: false }).limit(50);
+        const feedbackOpen = feedbackRows.error ? [] : feedbackRows.data;
         // Korrekturen der Dolmetscher (zurückgenommen, geändert, gelöscht), die noch niemand gesehen hat (Update 37). Fehlt die Tabelle: 0.
         const corrections = await client.from('tt_corrections').select('id').is('seen_at', null);
         // Meldungen über einen Vorfahrer (Fahrerakte) und Meldungen des Arztes an die Einsatzleitung (Update 42). Fehlt die Tabelle: 0.
@@ -164,7 +167,9 @@ const TerminCloud = (() => {
             urgent: unreadChat.error ? [] : unreadChat.data.filter(item => item.urgent).map(item => ({ id: item.id, kind: item.kind || '', name: item.sender_name || 'Dolmetscher', threadId: item.thread_id, text: String(item.body || '').split('\n')[0].slice(0, 160), at: item.created_at })),
             // R102: alle ungelesenen Nachrichten mit Text – für die Mitteilung von der Seite (Name, Text, Uhrzeit, ein Tipp öffnet das Gespräch)
             chatNew: unreadChat.error ? [] : unreadChat.data.map(item => ({ id: item.id, kind: item.kind || '', urgent: Boolean(item.urgent), name: item.sender_name || 'Dolmetscher', threadId: item.thread_id, text: String(item.body || '').replace(/\s+/g, ' ').trim().slice(0, 220), at: item.created_at })),
-            corrections: corrections.error ? 0 : corrections.data.length, replies, fuelReturns, editRequests };
+            corrections: corrections.error ? 0 : corrections.data.length, replies, fuelReturns, editRequests,
+            feedback: feedbackOpen.length, feedbackUnseen: feedbackOpen.filter(item => !item.seen_at).length,
+            feedbackNew: feedbackOpen.filter(item => !item.seen_at).map(item => ({ id: item.id, name: item.profile_name || 'Dolmetscher', area: item.area, text: String(item.text || '').slice(0, 160), at: item.created_at })) };
     }
 
     // ---------- Server-Funktion (Mitteilungen aufs Handy, Passwort neu vergeben) ----------

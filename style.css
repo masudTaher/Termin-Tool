@@ -3504,3 +3504,29 @@ body.inbox-open { overflow: hidden; }
 .quick-open-empty { color: var(--muted); font-size: .86rem; cursor: default; }
 .quick-open-foot { margin: 0; padding: 8px 14px 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: .72rem; }
 @media (max-width: 760px) { .quick-open, :root[data-theme="dark"] .quick-open { margin-top: 4vh; } .quick-open-foot, .quick-open-form kbd { display: none; } }
+
+/* ---------- R103: Problem melden (App) und Technik (Büro) ---------- */
+.help-calm, :root[data-theme="dark"] .help-calm { align-self: flex-start; margin: 2px 0 0; padding-inline: 0; color: var(--brand); font-weight: 600; }
+.feedback-sheet select { width: 100%; }
+.feedback-summary { margin-top: 10px; }
+.feedback-list { margin-top: 6px; }
+.feedback-item { display: grid; gap: 4px; }
+.feedback-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.feedback-item-text { margin: 0; color: var(--ink-soft); font-size: .9rem; }
+.feedback-item-meta { color: var(--muted); font-size: .72rem; }
+.feedback-item-reply { margin: 2px 0 0; padding: 8px 10px; border-inline-start: 3px solid var(--brand); border-radius: 8px; background: var(--brand-soft); color: var(--ink); font-size: .86rem; }
+.tech-list { display: grid; gap: 10px; }
+.tech-item { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.tech-item[data-status="offen"] { border-inline-start: 4px solid var(--danger); }
+.tech-item[data-status="in Arbeit"] { border-inline-start: 4px solid #d08a1c; }
+.tech-item[data-status="erledigt"] { opacity: .8; }
+.tech-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tech-item-when { margin-inline-start: auto; color: var(--muted); font-size: .76rem; }
+.tech-item-text { margin: 0; font-size: .95rem; white-space: pre-wrap; }
+.tech-item-expected { margin: 0; color: var(--ink-soft); font-size: .88rem; }
+.tech-item-context, .tech-item-error { margin: 0; color: var(--muted); font-size: .78rem; }
+.tech-item-error { color: var(--danger); }
+.tech-item-reply { margin: 0; padding: 8px 10px; border-inline-start: 3px solid var(--brand); border-radius: 8px; background: var(--brand-soft); font-size: .86rem; }
+.tech-item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.status-pill[data-status="in Arbeit"] { background: #fff1dc; color: #8a5a00; }
+:root[data-theme="dark"] .status-pill[data-status="in Arbeit"] { background: #4a3412; color: #ffd69a; }

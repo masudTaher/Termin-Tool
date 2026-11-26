@@ -4,7 +4,7 @@
 (function () {
     if (typeof TerminCloud === 'undefined' || !TerminCloud.available) return;
     const SEEN_KEY = 'terminTool.cloudInbox.seen.v1';
-    const BADGES = ['fahrzeugakte', 'team', 'abrechnung', 'fest', 'patienten', 'berichte', 'rezepte', 'termine', 'nachrichten'];
+    const BADGES = ['fahrzeugakte', 'team', 'abrechnung', 'fest', 'patienten', 'berichte', 'rezepte', 'termine', 'nachrichten', 'technik'];
 
     function setBadge(page, count) {
         // Seitenleiste und – auf dem Handy – die untere Leiste bekommen dasselbe Zählerschild.
@@ -152,6 +152,7 @@
         setBadge('rezepte', counts.prescriptions || 0);
         setBadge('termine', counts.appointments || 0);
         setBadge('nachrichten', counts.chat || 0);
+        setBadge('technik', counts.feedback || 0);
         renderUrgent(Array.isArray(counts.urgent) ? counts.urgent : []);
         // R102: Das Pop-up „Was wartet“ nur beim Öffnen der Übersicht – was danach hereinkommt, meldet die Karte von der Seite,
         // und die Glocke oben rechts zeigt jederzeit die ganze Liste.
@@ -179,6 +180,7 @@
             if ((counts.corrections || 0) > (seen.corrections || 0)) messages.push(['Ein Dolmetscher hat etwas zurückgenommen oder korrigiert', 'index.html#korrekturen']);
             if ((counts.driverNotes || 0) > (seen.driverNotes || 0)) messages.push(['Meldung über einen Vorfahrer (nicht sauber, Tank leer oder Schaden)', 'fahrzeugakte.html']);
             if ((counts.doctor || 0) > (seen.doctor || 0)) messages.push(['Neue Meldung des Arztes an die Einsatzleitung', 'index.html#arzt']);
+            if ((counts.feedbackUnseen || 0) > (seen.feedbackUnseen || 0)) { const item = (counts.feedbackNew || [])[0]; messages.push([item ? `${item.name} meldet ein Problem (${item.area}): ${item.text}` : 'Neue Problemmeldung aus der App', 'technik.html']); }
         }
         try { localStorage.setItem(SEEN_KEY, JSON.stringify(counts)); } catch (error) { /* ohne Speicher gibt es nur die Schilder */ }
         // R102: Glocke oben rechts – auf jeder Seite dieselbe Liste wie im Start-Pop-up.
@@ -206,7 +208,7 @@
     // Überschrift und Symbol der Karte je nach Zielseite.
     const NOTICE_TITLE = [
         [/fahrzeugakte/, 'Fuhrpark', 'car'], [/team\.html/, 'Team', 'info'], [/abrechnung/, 'Abrechnung', 'info'], [/festangestellte/, 'Festangestellte', 'info'],
-        [/neueRezepte|neueBerichte|patienten/, 'Neue Unterlage', 'doc'], [/neueTermine/, 'Neuer Termin', 'job'], [/nachrichten/, 'Nachricht', 'chat'], [/#korrekturen/, 'Korrektur', 'info'], [/#arzt/, 'Arzt', 'info']
+        [/neueRezepte|neueBerichte|patienten/, 'Neue Unterlage', 'doc'], [/neueTermine/, 'Neuer Termin', 'job'], [/nachrichten/, 'Nachricht', 'chat'], [/#korrekturen/, 'Korrektur', 'info'], [/#arzt/, 'Arzt', 'info'], [/technik/, 'Problemmeldung', 'warn']
     ];
 
     // ---------- R102: Karte von der Seite bei neuen Nachrichten ----------
@@ -254,6 +256,7 @@
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_new_appointments' }, soon)
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_damages' }, soon)
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_alerts' }, soon)
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_feedback' }, soon)
                 .subscribe();
         } catch (error) { /* dann nur der Takt */ }
     }
@@ -270,6 +273,8 @@
             TerminCloud.isAdmin(profile) && item.refId ? { label: 'Karte ins Büro zurücknehmen', run: () => takeBackFuelCard(item) } : null));
         (counts.editRequests || []).forEach(item => add(`edit:${item.id}`, `Korrekturanfrage · ${item.name}`, `${item.kind}${item.patient ? ` · ${item.patient}` : ''}${item.note ? ` – „${item.note}“` : ''} (älter als 14 Tage)`, 'neueBerichte.html',
             { label: 'Erlauben (48 Std.)', run: () => allowEdit(item) }));
+        (counts.feedbackNew || []).forEach(item => add(`feedback:${item.id}`, `Problemmeldung · ${item.name}`, `${item.area}: ${item.text}`, 'technik.html'));
+        if ((counts.feedback || 0) > (counts.feedbackNew || []).length) add(`feedbackOpen:${counts.feedback}`, 'Technik', `${counts.feedback - (counts.feedbackNew || []).length} ${counts.feedback - (counts.feedbackNew || []).length === 1 ? 'Problemmeldung noch offen' : 'Problemmeldungen noch offen'}`, 'technik.html');
         (counts.replies || []).forEach(item => add(`reply:${item.id}`, `Stellungnahme · ${item.name}`, `Zur Meldung „${{ unsauber: 'nicht sauber', tank: 'Tank fast leer', schaden: 'neuer Schaden', hinweis: 'Hinweis' }[item.kind] || 'Hinweis'}“ ${item.plate ? `am ${item.plate} ` : ''}– bitte bestätigen oder verwerfen.`, 'fahrzeugakte.html?ansicht=fahrerakte'));
         if ((counts.driverNotes || 0) > (counts.replies || []).length) add(`notes:${counts.driverNotes}`, 'Meldungen über Vorfahrer', `${counts.driverNotes - (counts.replies || []).length} neu (nicht sauber, Tank leer oder Schaden)`, 'fahrzeugakte.html?ansicht=fahrerakte');
         if (counts.damages) add(`damages:${counts.damages}`, 'Schäden', `${counts.damages} ${counts.damages === 1 ? 'offener Schaden' : 'offene Schäden'}`, 'fahrzeugakte.html?ansicht=uebersicht');

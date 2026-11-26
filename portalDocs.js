@@ -179,7 +179,8 @@ window.PortalDocs = (function () {
             const state = el('small', `sent-doc-edit${editable(item) ? ' is-open' : editPending(item) ? ' is-pending' : ''}`, editStateText(item));
             text.append(state);
             const side = el('span', 'vehicle-entry-actions');
-            const [status, label] = STATUS[item.status] || STATUS.neu;
+            // R103: Berichte werden nicht geprüft – „in der Akte“ statt „geprüft“.
+            const [status, label] = item.checked_by === 'automatisch' ? ['erledigt', 'in der Akte'] : STATUS[item.status] || STATUS.neu;
             const pill = el('span', 'status-pill', label);
             pill.dataset.status = status;
             side.append(pill);
@@ -1108,7 +1109,7 @@ window.PortalDocs = (function () {
                 el('span', '', [job.date === today() ? 'Heute' : shortDay(job.date), source.time ? `${source.time} Uhr` : '', source.doctor].filter(Boolean).join(' · ')));
             const chips = el('span', 'car-card-chips');
             if (source.patientNr) chips.append(el('em', 'chip chip-brand', `Nr. ${source.patientNr}`));
-            chips.append(el('em', `chip report-chip${existing ? ' is-sent' : ''}`, existing ? (existing.status === 'neu' ? 'Bericht gesendet – ändern' : 'Bericht geprüft') : jobDone(job) ? 'abgeschlossen' : 'läuft noch'));
+            chips.append(el('em', `chip report-chip${existing ? ' is-sent' : ''}`, existing ? 'Bericht gesendet – ändern' : jobDone(job) ? 'abgeschlossen' : 'läuft noch'));
             card.append(main, chips, el('span', 'car-card-arrow', '›'));
             card.addEventListener('click', () => openReportFor(job));
             return card;
@@ -1193,8 +1194,10 @@ window.PortalDocs = (function () {
             // Ohne Update 55 kennt die Datenbank die Spalte noch nicht: dann steht die Begleitperson als erste Zeile im Bericht.
             const withoutColumn = row => { const { companion_name, ...rest } = row; return companion ? { ...rest, body: `Bericht für Begleitperson: ${companion}\n\n${rest.body}` } : rest; };
             const missingColumn = error => /companion_name/i.test(String(error?.message || ''));
-            // Ändern: Der Bericht steht danach wieder auf „neu“ (das Büro sieht „geändert“). Ohne Update 25 geht das nur vor dem Prüfen.
-            const again = { ...fields, status: 'neu', checked_at: null, checked_by: '' };
+            // R103: Dolmetscherberichte werden nicht mehr geprüft – sie stehen sofort als „geprüft“ in der Patientenakte (auch nach einer
+            // Änderung; die Datenbank macht dasselbe, Update 63). Das Büro sieht nur noch „geändert am“.
+            const ARCHIVED = { status: 'geprüft', checked_at: new Date().toISOString(), checked_by: 'automatisch' };
+            const again = { ...fields, ...(reportExisting?.checked_at ? { status: 'geprüft', checked_at: reportExisting.checked_at, checked_by: reportExisting.checked_by || 'automatisch' } : ARCHIVED) };
             let changed = null;
             if (reportExisting) {
                 changed = await client.from('tt_documents').update({ ...again, edited_at: new Date().toISOString() }).eq('id', reportExisting.id).select('id');
@@ -1203,7 +1206,7 @@ window.PortalDocs = (function () {
                 if (!changed.error && !(changed.data || []).length) throw new Error('Dieser Bericht ist nicht (mehr) zum Bearbeiten freigegeben – bitte „Korrektur anfragen“ in der Liste.');
             }
             const insertRow = { ...fields, kind: REPORT_KIND, pages: 0, assignment_id: source.assignmentId || null, appointment_id: source.appointmentId || null,
-                uploader_id: profile.id, uploader_name: profile.full_name || profile.email || '', status: 'neu' };
+                uploader_id: profile.id, uploader_name: profile.full_name || profile.email || '', ...ARCHIVED };
             let result = reportExisting ? changed : await client.from('tt_documents').insert(insertRow);
             if (!reportExisting && result.error && missingColumn(result.error)) result = await client.from('tt_documents').insert(withoutColumn(insertRow));
             if (result.error) throw result.error;
@@ -1211,7 +1214,7 @@ window.PortalDocs = (function () {
             const updated = Boolean(reportExisting);
             await load();
             await core.showSuccess(updated ? 'Bericht aktualisiert' : 'Bericht gesendet', [companion ? `Begleitperson ${companion}` : source.patientName, dayText(source.date)].filter(Boolean).join(' · '));
-            toast('Bericht gesendet. Danke!', 'success');
+            toast('Bericht gesendet und in der Patientenakte abgelegt. Danke!', 'success');
             core.goTo('docs');
         } catch (error) {
             toast(`Nicht gesendet: ${TerminCloud.germanError(error)}`, 'error', '#reportSubmit');
