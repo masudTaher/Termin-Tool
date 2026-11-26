@@ -142,7 +142,7 @@
         renderState(profile);
         let counts;
         try { counts = await TerminCloud.inboxCounts(); } catch (error) { return; }
-        if (!counts) { renderUrgent([]); BADGES.forEach(page => setBadge(page, 0)); const box = document.getElementById('navStorage'); if (box) box.hidden = true; return; }
+        if (!counts) { renderUrgent([]); BADGES.forEach(page => setBadge(page, 0)); window.AppCars?.set([], false); const box = document.getElementById('navStorage'); if (box) box.hidden = true; return; }
         setBadge('abrechnung', counts.payroll);
         setBadge('fahrzeugakte', counts.damages + counts.alerts + (counts.requests || 0));
         setBadge('team', counts.accounts);
@@ -184,7 +184,7 @@
         }
         try { localStorage.setItem(SEEN_KEY, JSON.stringify(counts)); } catch (error) { /* ohne Speicher gibt es nur die Schilder */ }
         // R104: Auto-Glocke – wer hat noch ein Auto (ab 14:30 Uhr sichtbar), dazu um 14:30 und 16:30 Uhr eine Karte von der Seite.
-        if (window.AppCars) { window.AppCars.set(TerminCloud.isStaff(profile) ? (counts.carsOut || []) : []); noticeCars(counts.carsOut || []); }
+        if (window.AppCars) { window.AppCars.set(TerminCloud.isStaff(profile) ? (counts.carsOut || []) : [], TerminCloud.isStaff(profile)); noticeCars(counts.carsOut || []); }
         // R102: Glocke oben rechts – auf jeder Seite dieselbe Liste wie im Start-Pop-up.
         if (window.AppInbox) window.AppInbox.setItems(TerminCloud.isStaff(profile) ? inboxItems(counts, profile) : []);
         // R102: Neue Nachricht eines Dolmetschers – Karte von der Seite mit Name und Text (nicht auf „Nachrichten“, dort macht es der Chat selbst).

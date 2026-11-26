@@ -277,6 +277,7 @@
         panel.setAttribute('aria-labelledby', 'carsPanelTitle');
         panel.hidden = true;
         panel.innerHTML = `<header class="cars-panel-head"><h2 id="carsPanelTitle">Autos noch draußen</h2><button type="button" class="cars-panel-close" id="carsPanelClose" aria-label="Schließen">×</button></header>
+            <p class="cars-panel-hint" id="carsPanelHint"></p>
             <ul class="cars-list" id="carsList"></ul>
             <footer class="cars-panel-foot"><a href="fahrzeuge.html" class="button-secondary">Zu den Übergaben</a><a href="nachrichten.html" class="button-secondary">Nachricht schreiben</a></footer>`;
         document.body.append(button, panel);
@@ -289,23 +290,26 @@
         document.getElementById('carsPanelClose').addEventListener('click', () => setOpen(false));
         document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
         document.addEventListener('click', event => { if (!panel.hidden && !panel.contains(event.target) && !button.contains(event.target)) setOpen(false); });
+        // Die Glocke ist immer da (nur für angemeldete Einsatzleitung) und zeigt, wie viele Autos gerade draußen sind.
+        // Ab 14:30 Uhr blinkt sie, solange noch ein Auto abgegeben werden muss – als Erinnerung, die Fahrer anzusprechen.
         const refresh = () => {
             const due = carsList.filter(item => !item.keep);
-            const show = carsList.length > 0 && (minutesNow() >= CARS_FROM || button.dataset.force === '1');
-            button.hidden = !show;
+            const late = due.length > 0 && minutesNow() >= CARS_FROM;
+            button.hidden = button.dataset.ready !== '1';
             const badge = button.querySelector('.cars-bell-count');
             badge.hidden = !due.length; badge.textContent = String(due.length);
-            button.classList.toggle('is-due', due.length > 0);
-            button.title = due.length ? `${due.length} ${due.length === 1 ? 'Auto ist' : 'Autos sind'} noch draußen – wer muss noch abgeben?` : 'Alle Autos, die draußen sind, dürfen über Nacht bleiben';
+            button.classList.toggle('is-out', due.length > 0);
+            button.classList.toggle('is-due', late);
+            button.title = late ? `${due.length} ${due.length === 1 ? 'Auto ist' : 'Autos sind'} noch draußen – Zeit, die Fahrer an die Rückgabe zu erinnern` : due.length ? `${due.length} ${due.length === 1 ? 'Auto ist' : 'Autos sind'} gerade unterwegs` : carsList.length ? 'Alle Autos, die draußen sind, dürfen über Nacht bleiben' : 'Alle Autos sind zurück';
             button.setAttribute('aria-label', button.title);
-            if (!show && !panel.hidden) setOpen(false);
             if (!panel.hidden) renderCars();
         };
         window.setInterval(refresh, 60000);
         window.AppCars = {
-            set(list) { carsList = Array.isArray(list) ? list : []; refresh(); },
+            // ready: erst zeigen, wenn die Einsatzleitung angemeldet ist (cloudInbox.js ruft set() nur dann mit Liste auf).
+            set(list, ready = true) { carsList = Array.isArray(list) ? list : []; button.dataset.ready = ready ? '1' : '0'; refresh(); },
             // Öffnen erst nach dem laufenden Klick – sonst schließt der „Klick außerhalb“ das Fenster sofort wieder.
-            open: () => { button.dataset.force = '1'; refresh(); window.setTimeout(() => setOpen(true), 0); }, close: () => setOpen(false),
+            open: () => { refresh(); window.setTimeout(() => setOpen(true), 0); }, close: () => setOpen(false),
             due: () => carsList.filter(item => !item.keep), all: () => carsList.slice()
         };
     }
@@ -313,6 +317,9 @@
         const list = document.getElementById('carsList');
         if (!list) return;
         const typeShort = type => type === 'Mietwagen' ? 'Mietwagen' : 'Dipl.';
+        const hint = document.getElementById('carsPanelHint');
+        const due = carsList.filter(item => !item.keep);
+        if (hint) hint.textContent = !carsList.length ? '' : minutesNow() >= CARS_FROM ? (due.length ? 'Ab 14:30 Uhr: Diese Fahrer sollten das Auto jetzt zurückbringen.' : 'Alle, die noch unterwegs sind, dürfen das Auto behalten.') : 'Gerade unterwegs – ab 14:30 Uhr erinnert die Glocke an die Rückgabe.';
         list.replaceChildren(...carsList.map(item => {
             const row = document.createElement('li');
             row.className = `cars-item${item.keep ? ' is-allowed' : ''}`;
