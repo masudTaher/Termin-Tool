@@ -281,7 +281,10 @@
                 counts.forEach((count, threadId) => {
                     if (count > (knownUnread.get(threadId) || 0) && threadId !== selected) {
                         const name = people.find(person => person.id === threadId)?.full_name || 'einem Dolmetscher';
-                        showToast(`Neue Nachricht von ${name}`, 'info', { actionLabel: 'Öffnen', onAction: () => open(threadId), duration: 12000 });
+                        // R102: Karte von der Seite mit Name und Text – ein Tipp öffnet das Gespräch.
+                        const latest = rows.find(row => row.thread_id === threadId && !row.from_staff && !row.read_at);
+                        if (window.Notices) window.Notices.show({ id: `chat:${latest?.id || threadId}`, kind: latest?.urgent ? 'error' : 'chat', avatar: name, title: latest?.urgent ? `EILMELDUNG · ${name}` : name, text: String(latest?.body || '').replace(/\s+/g, ' ').slice(0, 220), at: latest?.created_at, openLabel: 'Antworten ›', onOpen: () => open(threadId), duration: latest?.urgent ? 20000 : 9000 });
+                        else showToast(`Neue Nachricht von ${name}`, 'info', { actionLabel: 'Öffnen', onAction: () => open(threadId), duration: 12000 });
                     }
                 });
             }
@@ -298,6 +301,8 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
     window.setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
     $('messageReload')?.addEventListener('click', () => refresh(true));
+    // R102: Neue Nachricht → sofort nachladen (Update 62; ohne bleibt der Takt).
+    try { if (typeof client.channel === 'function') client.channel('office-chat').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_chat' }, () => { if (!document.hidden) refresh(); }).subscribe(); } catch (error) { /* nur der Takt */ }
 
     // Direkter Sprung: nachrichten.html?an=<Konto> öffnet das Gespräch mit dieser Person.
     refresh(true).then(() => {

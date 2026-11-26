@@ -26,6 +26,7 @@
     let lastUrgentIds = '';
     function renderUrgent(list) {
         let band = document.getElementById('urgentBand');
+        document.body.classList.toggle('urgent-shown', list.length > 0);
         if (!list.length) { band?.remove(); lastUrgentIds = ''; return; }
         if (!band) {
             band = document.createElement('div');
@@ -152,9 +153,12 @@
         setBadge('termine', counts.appointments || 0);
         setBadge('nachrichten', counts.chat || 0);
         renderUrgent(Array.isArray(counts.urgent) ? counts.urgent : []);
-        const popupShown = TerminCloud.isStaff(profile) ? renderStartPopup(counts, profile) : false;
+        // R102: Das Pop-up „Was wartet“ nur beim Öffnen der Übersicht – was danach hereinkommt, meldet die Karte von der Seite,
+        // und die Glocke oben rechts zeigt jederzeit die ganze Liste.
+        const popupShown = TerminCloud.isStaff(profile) && !refreshCloudInbox.ran ? renderStartPopup(counts, profile) : false;
+        refreshCloudInbox.ran = true;
         refreshUsage(false);
-        if (TerminCloud.isStaff(profile)) autoDoctors();
+        if (TerminCloud.isStaff(profile)) { autoDoctors(); listenLive(); }
 
         let seen = null;
         try { seen = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch (error) { /* erster Aufruf */ }
@@ -177,6 +181,10 @@
             if ((counts.doctor || 0) > (seen.doctor || 0)) messages.push(['Neue Meldung des Arztes an die Einsatzleitung', 'index.html#arzt']);
         }
         try { localStorage.setItem(SEEN_KEY, JSON.stringify(counts)); } catch (error) { /* ohne Speicher gibt es nur die Schilder */ }
+        // R102: Glocke oben rechts – auf jeder Seite dieselbe Liste wie im Start-Pop-up.
+        if (window.AppInbox) window.AppInbox.setItems(TerminCloud.isStaff(profile) ? inboxItems(counts, profile) : []);
+        // R102: Neue Nachricht eines Dolmetschers – Karte von der Seite mit Name und Text (nicht auf „Nachrichten“, dort macht es der Chat selbst).
+        const chatShown = noticeChat(Array.isArray(counts.chatNew) ? counts.chatNew : []);
         // Zahl am Symbol der App (wie bei WhatsApp): alles, was gerade auf die Einsatzleitung wartet.
         try {
             const waitingTotal = ['payroll', 'damages', 'alerts', 'requests', 'accounts', 'fest', 'appointments', 'chat'].reduce((sum, key) => sum + (Number(counts[key]) || 0), 0) + (Number(counts.reports ?? counts.documents) || 0) + (Number(counts.prescriptions) || 0);
@@ -184,20 +192,77 @@
         } catch (error) { /* nicht jeder Browser kann das */ }
         // Zeigt das Pop-up beim Start schon alles, braucht es die einzelnen Hinweise oben nicht noch einmal.
         (popupShown ? [] : messages).forEach(([message, href]) => {
-            // Wie eine Mitteilung auf dem Handy: erscheint oben, bleibt kurz stehen, ein Klick öffnet die Seite.
-            if (typeof showToast === 'function') showToast(message, 'info', { duration: 9000, keep: true, href });
+            // Nachrichten kamen eben schon als Karte mit Name und Text.
+            if (chatShown && /^Neue Nachricht/.test(message)) return;
+            // R102: Wie eine Mitteilung auf dem Handy: schiebt sich von der Seite herein, bleibt kurz, ein Tipp öffnet die Seite.
+            const [title, icon] = NOTICE_TITLE.find(([pattern]) => pattern.test(href)) || ['Medical Office Bonn', 'info'];
+            if (window.Notices) { window.Notices.show({ id: `inbox:${href}:${message}`, title, text: message, icon, href, duration: 9000 }); window.AppInbox?.ring(); }
+            else if (typeof showToast === 'function') showToast(message, 'info', { duration: 9000, keep: true, href });
             if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
                 try { new Notification('Medical Office Bonn', { body: message }); } catch (error) { /* manche Browser erlauben das nur mit Service Worker */ }
             }
         });
     }
+    // Überschrift und Symbol der Karte je nach Zielseite.
+    const NOTICE_TITLE = [
+        [/fahrzeugakte/, 'Fuhrpark', 'car'], [/team\.html/, 'Team', 'info'], [/abrechnung/, 'Abrechnung', 'info'], [/festangestellte/, 'Festangestellte', 'info'],
+        [/neueRezepte|neueBerichte|patienten/, 'Neue Unterlage', 'doc'], [/neueTermine/, 'Neuer Termin', 'job'], [/nachrichten/, 'Nachricht', 'chat'], [/#korrekturen/, 'Korrektur', 'info'], [/#arzt/, 'Arzt', 'info']
+    ];
+
+    // ---------- R102: Karte von der Seite bei neuen Nachrichten ----------
+    // Gemerkt wird je Sitzung, welche Nachrichten schon gemeldet wurden – ein Seitenwechsel meldet sie nicht noch einmal.
+    const CHAT_SEEN_KEY = 'office.notices.chatSeen';
+    let chatSeen = null;
+    function noticeChat(list) {
+        if (chatSeen === null) {
+            try { chatSeen = new Set(JSON.parse(sessionStorage.getItem(CHAT_SEEN_KEY) || 'null') || []); } catch (error) { chatSeen = new Set(); }
+            // Erster Aufruf in dieser Sitzung: Was schon da ist, steht im Pop-up / Eingang – nur Neues bekommt eine Karte.
+            if (!sessionStorage.getItem(CHAT_SEEN_KEY)) { list.forEach(item => chatSeen.add(item.id)); remember(); return false; }
+        }
+        const fresh = list.filter(item => !chatSeen.has(item.id));
+        list.forEach(item => chatSeen.add(item.id));
+        if (fresh.length) remember();
+        if (!fresh.length || !window.Notices) return false;
+        // Auf der Seite „Nachrichten“ meldet der Chat selbst (mit dem offenen Gespräch im Blick).
+        if (document.body.dataset.page === 'nachrichten') return true;
+        fresh.slice(-4).forEach(item => {
+            window.Notices.show({
+                id: `chat:${item.id}`, kind: item.urgent ? 'error' : 'chat', avatar: item.name,
+                title: item.urgent ? `EILMELDUNG · ${item.name}` : item.name,
+                text: item.text, at: item.at, href: `nachrichten.html?an=${encodeURIComponent(item.threadId)}`, openLabel: 'Antworten ›',
+                duration: item.urgent ? 20000 : 9000
+            });
+        });
+        window.AppInbox?.ring();
+        return true;
+        function remember() { try { sessionStorage.setItem(CHAT_SEEN_KEY, JSON.stringify([...chatSeen].slice(-400))); } catch (error) { /* dann beim nächsten Mal wieder */ } }
+    }
+
+    // ---------- R102: Sofort statt alle 30 Sekunden – die Datenbank meldet neue Zeilen (Update 62) ----------
+    // Ohne Update 62 passiert hier nichts Schlimmes: der Kanal bleibt still, der 30-Sekunden-Takt bleibt.
+    let liveStarted = false;
+    function listenLive() {
+        const client = TerminCloud.client;
+        if (liveStarted || !client || typeof client.channel !== 'function') return;
+        liveStarted = true;
+        let timer = 0;
+        const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(() => refreshCloudInbox(), 400); };
+        try {
+            client.channel('office-inbox')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_chat' }, payload => { if (!payload?.new?.from_staff) soon(); })
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_documents' }, soon)
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_new_appointments' }, soon)
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_damages' }, soon)
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_alerts' }, soon)
+                .subscribe();
+        } catch (error) { /* dann nur der Takt */ }
+    }
 
     // ---------- R97: Pop-up beim Start – was wartet, direkt anklickbar ----------
     // Erscheint auf der Startseite, sobald etwas Neues da ist (je Stand einmal; „Später“ legt es für diese Sitzung weg).
     const POPUP_KEY = 'office.startPopup.seen';
-    function renderStartPopup(counts, profile) {
-        if (document.body.dataset.page !== 'start') return false;
-        if (document.querySelector('dialog[open]')) return false;
+    // Was auf die Einsatzleitung wartet – als Liste fürs Start-Pop-up und für den Eingang (Glocke, R102).
+    function inboxItems(counts, profile) {
         const items = [];
         const add = (key, title, text, href, action) => items.push({ key, title, text, href, action });
         (counts.urgent || []).forEach(item => add(`urgent:${item.id}`, `EILMELDUNG · ${item.name}`, item.text, `nachrichten.html?an=${encodeURIComponent(item.threadId)}`));
@@ -216,6 +281,12 @@
         if (otherChat > 0) add(`chat:${otherChat}`, 'Nachrichten', `${otherChat} ungelesen`, 'nachrichten.html');
         if (counts.payroll) add(`payroll:${counts.payroll}`, 'Abrechnung', `${counts.payroll} offen (Belege, Einwände, Arbeitstage)`, 'abrechnung.html');
         if (counts.fest) add(`fest:${counts.fest}`, 'Festangestellte', `${counts.fest} offen (Urlaub, Krank, Überstunden, Belege)`, 'festangestellte.html');
+        return items;
+    }
+    function renderStartPopup(counts, profile) {
+        if (document.body.dataset.page !== 'start') return false;
+        if (document.querySelector('dialog[open]')) return false;
+        const items = inboxItems(counts, profile);
         const existing = document.getElementById('startPopup');
         if (!items.length) { existing?.remove(); return false; }
         const stamp = items.map(item => item.key).join('|');

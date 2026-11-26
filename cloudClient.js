@@ -162,6 +162,8 @@ const TerminCloud = (() => {
             chat: unreadChat.error ? 0 : unreadChat.data.length,
             // Eilmeldungen (Update 49): ungelesene Hilfe-/Korrektur-Anfragen – rotes Band in allen Büro-Seiten
             urgent: unreadChat.error ? [] : unreadChat.data.filter(item => item.urgent).map(item => ({ id: item.id, kind: item.kind || '', name: item.sender_name || 'Dolmetscher', threadId: item.thread_id, text: String(item.body || '').split('\n')[0].slice(0, 160), at: item.created_at })),
+            // R102: alle ungelesenen Nachrichten mit Text – für die Mitteilung von der Seite (Name, Text, Uhrzeit, ein Tipp öffnet das Gespräch)
+            chatNew: unreadChat.error ? [] : unreadChat.data.map(item => ({ id: item.id, kind: item.kind || '', urgent: Boolean(item.urgent), name: item.sender_name || 'Dolmetscher', threadId: item.thread_id, text: String(item.body || '').replace(/\s+/g, ' ').trim().slice(0, 220), at: item.created_at })),
             corrections: corrections.error ? 0 : corrections.data.length, replies, fuelReturns, editRequests };
     }
 

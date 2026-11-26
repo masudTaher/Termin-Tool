@@ -229,6 +229,7 @@ if (!window.TerminContact) {
         if (profile.must_change_password) { show('password'); return; }
         buildTabbar();
         show('app');
+        listenLive();
         await loadFleet();
         await Promise.all([loadJobs(), loadReceipts(), loadStatements(), loadMessages(), loadFuelCards(), isFest() ? loadOvertime() : loadWorkdays()]);
         window.PortalDocs?.load();
@@ -2235,7 +2236,14 @@ if (!window.TerminContact) {
 
         // Hinweis, wenn seit dem letzten Laden ein neuer Auftrag dazugekommen ist.
         const ids = new Set(upcoming.map(item => item.id));
-        if (knownJobIds && [...ids].some(id => !knownJobIds.has(id))) toast('Du hast einen neuen Auftrag.', 'success');
+        if (knownJobIds && [...ids].some(id => !knownJobIds.has(id))) {
+            // R102: Karte von der Seite – mit Datum, Uhrzeit und Ort; ein Tipp öffnet die Aufträge.
+            const fresh = upcoming.filter(item => !knownJobIds.has(item.id));
+            const first = fresh[0];
+            const when = first ? `${new Date(`${first.date}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}${jobShort(first) ? ` · ${jobShort(first)}` : ''}` : '';
+            if (window.Notices) window.Notices.show({ id: `job:${first?.id || Date.now()}`, kind: 'success', icon: 'job', title: fresh.length > 1 ? `${fresh.length} neue Aufträge` : 'Neuer Auftrag', text: fresh.length > 1 ? `Zuerst: ${when} – bitte zusagen.` : `${when} – bitte zusagen.`, openLabel: 'Ansehen ›', onOpen: () => goTo('jobs'), duration: 12000 });
+            else toast('Du hast einen neuen Auftrag.', 'success');
+        }
         knownJobIds = ids;
 
         // Aufgeräumt wird nur, was es nicht mehr gibt.
@@ -3991,7 +3999,14 @@ if (!window.TerminContact) {
         chatReady = !chat.error;
         chatData = chat.error ? [] : [...chat.data].reverse();
         const unread = unreadMessages();
-        if (loadMessages.loaded && unread > before && currentView !== 'messages') toast(unreadQuestions() > questionsBefore ? (openOrders().length ? 'Ein Arzt hat dir eine Anweisung geschickt – bitte bestätigen.' : questionData.some(item => questionKind(item) === 'bericht' && questionOpen(item)) ? 'Ein Bericht wird angefordert – bitte hochladen.' : 'Ein Arzt hat dir zu deinem Bericht geschrieben.') : 'Neue Nachricht von der Einsatzleitung.', openOrders().length && unreadQuestions() > questionsBefore ? 'error' : 'success', null, { label: 'Lesen', run: () => goTo('messages') });
+        if (loadMessages.loaded && unread > before && currentView !== 'messages') {
+            const fromDoctor = unreadQuestions() > questionsBefore;
+            const text = fromDoctor ? (openOrders().length ? 'Ein Arzt hat dir eine Anweisung geschickt – bitte bestätigen.' : questionData.some(item => questionKind(item) === 'bericht' && questionOpen(item)) ? 'Ein Bericht wird angefordert – bitte hochladen.' : 'Ein Arzt hat dir zu deinem Bericht geschrieben.') : 'Neue Nachricht von der Einsatzleitung.';
+            // R102: Karte von der Seite mit Absender und Text – ein Tipp öffnet die Nachrichten.
+            const latest = fromDoctor ? null : [...chatData].reverse().find(item => item.from_staff && !item.read_at) || null;
+            if (window.Notices) window.Notices.show({ id: `chat:${latest?.id || Date.now()}`, kind: fromDoctor && openOrders().length ? 'error' : 'chat', avatar: fromDoctor ? 'Arzt' : (latest?.sender_name || 'Einsatzleitung'), title: fromDoctor ? 'Arzt' : (latest?.sender_name || 'Einsatzleitung'), text: latest ? String(latest.body || '').replace(/\s+/g, ' ').slice(0, 220) : text, at: latest?.created_at, openLabel: 'Lesen ›', onOpen: () => goTo('messages'), duration: fromDoctor && openOrders().length ? 15000 : 9000 });
+            else toast(text, openOrders().length && fromDoctor ? 'error' : 'success', null, { label: 'Lesen', run: () => goTo('messages') });
+        }
         const newQuestions = loadMessages.loaded && unreadQuestions() > questionsBefore;
         loadMessages.loaded = true;
         if (currentView === 'messages') { renderMessages(); markMessagesRead(); }
@@ -4464,6 +4479,23 @@ if (!window.TerminContact) {
     window.addEventListener('termincontact-ready', () => { jobsRendered = ''; if (profile?.active && !profile.must_change_password) loadJobs(); });
     window.addEventListener('pagehide', rememberPlace);
     window.setInterval(poll, 45000);
+    // R102: Sofort statt im Takt – die Datenbank meldet neue Nachrichten und Aufträge für dieses Konto (Update 62).
+    // Ohne Update 62 bleibt der Kanal still und der Takt übernimmt.
+    let liveStarted = false;
+    function listenLive() {
+        if (liveStarted || !profile?.id || typeof client?.channel !== 'function') return;
+        liveStarted = true;
+        let timer = 0;
+        const soon = job => { window.clearTimeout(timer); timer = window.setTimeout(() => { if (!document.hidden && profile?.active) (job ? loadJobs() : loadMessages()).then(() => { if (currentView === 'vehicle') renderHome(); }); }, 300); };
+        try {
+            client.channel(`portal-${profile.id}`)
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_chat', filter: `thread_id=eq.${profile.id}` }, payload => { if (payload?.new?.from_staff) soon(false); })
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_assignments', filter: `interpreter_id=eq.${profile.id}` }, () => soon(true))
+                .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tt_assignments', filter: `interpreter_id=eq.${profile.id}` }, () => soon(true))
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tt_doctor_questions', filter: `interpreter_id=eq.${profile.id}` }, () => soon(false))
+                .subscribe();
+        } catch (error) { /* nur der Takt */ }
+    }
 
     // ---------- Als App installieren ----------
     // Android/Chrome bietet die Installation direkt an; auf dem iPhone geht es über „Teilen“.

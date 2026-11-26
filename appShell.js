@@ -30,6 +30,34 @@
     // Sofort setzen, damit die Seite nicht erst hell aufblitzt.
     applyTheme(readTheme());
 
+    // R102: Seitenleiste breit oder schmal (nur Symbole). Ohne eigene Wahl richtet sie sich nach der Fensterbreite;
+    // ein Klick auf den Pfeil merkt sich die Wahl. Auf dem Handy ist das Menü ein Einschub – da gilt beides nicht.
+    const NAV_KEY = 'terminTool.nav';
+    const narrowScreen = window.matchMedia('(max-width: 1320px)');
+    const phoneScreen = window.matchMedia('(max-width: 760px)');
+    function readNavPref() { try { const value = localStorage.getItem(NAV_KEY); return value === 'compact' || value === 'wide' ? value : ''; } catch (error) { return ''; } }
+    function applyNav() {
+        const pref = readNavPref();
+        const mode = phoneScreen.matches ? 'phone' : pref || (narrowScreen.matches ? 'compact' : 'wide');
+        document.documentElement.dataset.nav = mode;
+        const button = document.getElementById('navCollapse');
+        if (button) {
+            const compact = mode === 'compact';
+            button.setAttribute('aria-expanded', String(!compact));
+            button.title = compact ? 'Menü breit anzeigen' : 'Menü schmal anzeigen (nur Symbole)';
+            button.setAttribute('aria-label', button.title);
+        }
+    }
+    applyNav();
+    const onScreenChange = () => applyNav();
+    (narrowScreen.addEventListener ? narrowScreen.addEventListener('change', onScreenChange) : narrowScreen.addListener(onScreenChange));
+    (phoneScreen.addEventListener ? phoneScreen.addEventListener('change', onScreenChange) : phoneScreen.addListener(onScreenChange));
+    function toggleNav() {
+        const compact = document.documentElement.dataset.nav === 'compact';
+        try { localStorage.setItem(NAV_KEY, compact ? 'wide' : 'compact'); } catch (error) { /* gilt dann nur bis zum Neuladen */ }
+        applyNav();
+    }
+
     // Die Einsatzleitung lässt sich wie das Portal als App aufs Handy legen.
     (function addAppMeta() {
         const add = (tag, attributes) => { const node = document.createElement(tag); Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, value)); document.head.append(node); };
@@ -67,7 +95,10 @@
         clock: icon('<circle cx="12" cy="12.500" r="8"/><path d="M12 8v4.500l3 2M9.500 2.500h5"/>'),
         message: icon('<path d="M4.500 6.500a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.500 3.500v-3.500a2 2 0 0 1-2-2z"/><path d="M8.500 9h7M8.500 12h4.500"/>'),
         calendar: icon('<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/><path d="M12 12.5v4M10 14.5h4"/>'),
-        patients: icon('<path d="M7.500 3.500H14l4.500 4.500V19a1.500 1.500 0 0 1-1.500 1.500H7.500A1.500 1.500 0 0 1 6 19V5a1.500 1.500 0 0 1 1.500-1.500z"/><path d="M14 3.500V8h4.500"/><path d="M9 12.500h6M9 16h4"/>')
+        patients: icon('<path d="M7.500 3.500H14l4.500 4.500V19a1.500 1.500 0 0 1-1.500 1.500H7.500A1.500 1.500 0 0 1 6 19V5a1.500 1.500 0 0 1 1.500-1.500z"/><path d="M14 3.500V8h4.500"/><path d="M9 12.500h6M9 16h4"/>'),
+        collapse: icon('<path d="M14.5 7.5 10 12l4.5 4.5"/><path d="M19 5v14"/>'),
+        search: icon('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
+        bell: icon('<path d="M6 9.5a6 6 0 0 1 12 0c0 4.5 2 5.5 2 6.5H4c0-1 2-2 2-6.5z"/><path d="M10 19.5a2 2 0 0 0 4 0"/>')
     };
 
     // Vier Bereiche: Tagesablauf (Live-Tracking) · Patienten · Fahrzeuge · Dolmetscher – dazu die Verwaltung der Konten.
@@ -127,10 +158,14 @@
         const nav = document.createElement('aside');
         nav.className = 'app-nav';
         nav.innerHTML = `
-            <a class="app-brand" href="index.html" aria-label="Medical Office Bonn – Übersicht">
-                <span class="app-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 12.5h4l2-4.5 3.2 8.6 2.6-6.4 1.4 2.3H21"/></svg></span>
-                <span class="app-brand-copy"><strong>Medical Office Bonn</strong><small>Transport und Dolmetscher</small></span>
-            </a>
+            <div class="app-nav-top">
+                <a class="app-brand" href="index.html" aria-label="Medical Office Bonn – Übersicht">
+                    <span class="app-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 12.5h4l2-4.5 3.2 8.6 2.6-6.4 1.4 2.3H21"/></svg></span>
+                    <span class="app-brand-copy"><strong>Medical Office Bonn</strong><small>Transport und Dolmetscher</small></span>
+                </a>
+                <button type="button" class="app-nav-collapse" id="navCollapse" aria-expanded="true" title="Menü schmal anzeigen (nur Symbole)" aria-label="Menü schmal anzeigen (nur Symbole)">${ICONS.collapse}</button>
+            </div>
+            <button type="button" class="app-nav-link app-nav-search" id="quickOpenButton" title="Seite suchen und öffnen (Strg + K)">${ICONS.search}<span>Seite suchen …<small>Strg + K</small></span><kbd aria-hidden="true">⌘K</kbd></button>
             <a class="app-nav-link app-nav-switch" id="switchToPortal" data-admin-switch href="portal.html" title="Zur App der Dolmetscher wechseln (nur für Admins sichtbar)" hidden>${ICONS.swap}<span>Zur Dolmetscher-App</span></a>
             <nav aria-label="Hauptnavigation">
                 ${NAV.map(section => `
@@ -155,7 +190,7 @@
             </div>`;
         document.body.prepend(nav);
         // R99: Sprache (DE · EN · AR) direkt unter dem Namen.
-        if (window.I18n) { const brand = nav.querySelector('.app-brand'); const slot = document.createElement('div'); brand.after(slot); window.I18n.mount(slot); slot.replaceWith(...slot.childNodes); }
+        if (window.I18n) { const top = nav.querySelector('.app-nav-top'); const slot = document.createElement('div'); top.after(slot); window.I18n.mount(slot); slot.replaceWith(...slot.childNodes); }
 
         // Handy: unten eine feste Leiste mit den wichtigsten Seiten, „Mehr“ öffnet das ganze Menü.
         const tabs = [
@@ -209,6 +244,190 @@
         document.getElementById('exportMasterData').addEventListener('click', exportMasterData);
         document.getElementById('importMasterDataButton').addEventListener('click', () => document.getElementById('importMasterDataFile').click());
         document.getElementById('importMasterDataFile').addEventListener('change', importMasterData);
+        document.getElementById('navCollapse').addEventListener('click', toggleNav);
+        applyNav();
+        buildInbox();
+        buildQuickOpen();
+    }
+
+    // ---------- R102: Glocke oben rechts + Einschub „Eingang“ ----------
+    // Auf jeder Seite: Was gerade auf die Einsatzleitung wartet (Nachrichten, Unterlagen, Schäden …) und was zuletzt
+    // hereinkam – ohne erst zur Übersicht oder zu „Nachrichten“ zu gehen. Die Punkte liefert cloudInbox.js (AppInbox.setItems).
+    let inboxItems = [];
+    function buildInbox() {
+        const bell = document.createElement('button');
+        bell.type = 'button';
+        bell.id = 'inboxBell';
+        bell.className = 'inbox-bell';
+        bell.setAttribute('aria-haspopup', 'dialog');
+        bell.setAttribute('aria-expanded', 'false');
+        bell.setAttribute('aria-controls', 'inboxDrawer');
+        bell.title = 'Eingang – was gerade wartet';
+        bell.setAttribute('aria-label', 'Eingang – was gerade wartet');
+        bell.innerHTML = `${ICONS.bell}<b class="inbox-bell-count" hidden></b>`;
+        const drawer = document.createElement('aside');
+        drawer.id = 'inboxDrawer';
+        drawer.className = 'inbox-drawer';
+        drawer.setAttribute('role', 'dialog');
+        drawer.setAttribute('aria-labelledby', 'inboxDrawerTitle');
+        drawer.hidden = true;
+        drawer.innerHTML = `
+            <header class="inbox-drawer-head">
+                <h2 id="inboxDrawerTitle">Eingang</h2>
+                <button type="button" class="inbox-drawer-close" id="inboxDrawerClose" aria-label="Eingang schließen">×</button>
+            </header>
+            <p class="inbox-drawer-hint">Ein Klick öffnet die Stelle direkt.</p>
+            <section class="inbox-section"><h3>Wartet auf dich</h3><ul class="inbox-list" id="inboxWaiting"></ul><p class="inbox-empty" id="inboxWaitingEmpty">Alles erledigt – im Moment wartet nichts.</p></section>
+            <section class="inbox-section"><h3>Zuletzt gemeldet</h3><ul class="inbox-list inbox-list-recent" id="inboxRecent"></ul><p class="inbox-empty" id="inboxRecentEmpty">Seit dem Öffnen kam nichts Neues herein.</p></section>
+            <footer class="inbox-drawer-foot"><a href="nachrichten.html" class="button-secondary">Zu den Nachrichten</a><a href="index.html" class="button-secondary">Zur Übersicht</a></footer>`;
+        const backdrop = document.createElement('div');
+        backdrop.className = 'inbox-backdrop';
+        backdrop.hidden = true;
+        document.body.append(bell, backdrop, drawer);
+        const setOpen = open => {
+            drawer.hidden = !open; backdrop.hidden = !open;
+            document.body.classList.toggle('inbox-open', open);
+            bell.setAttribute('aria-expanded', String(open));
+            if (open) { window.Notices?.dismissAll(); renderInbox(); window.setTimeout(() => document.getElementById('inboxDrawerClose').focus(), 30); }
+            else if (document.activeElement && drawer.contains(document.activeElement)) bell.focus();
+        };
+        bell.addEventListener('click', () => setOpen(drawer.hidden));
+        backdrop.addEventListener('click', () => setOpen(false));
+        document.getElementById('inboxDrawerClose').addEventListener('click', () => setOpen(false));
+        document.addEventListener('keydown', event => { if (event.key === 'Escape' && !drawer.hidden) setOpen(false); });
+        document.addEventListener('tt-notice', () => { if (!drawer.hidden) renderInbox(); });
+        window.AppInbox = {
+            open: () => setOpen(true), close: () => setOpen(false),
+            setItems(items) {
+                inboxItems = Array.isArray(items) ? items : [];
+                const count = inboxItems.reduce((sum, item) => sum + (Number(item.count) || 1), 0);
+                const badge = bell.querySelector('.inbox-bell-count');
+                badge.hidden = !count; badge.textContent = count > 99 ? '99+' : String(count);
+                bell.classList.toggle('has-items', count > 0);
+                bell.title = count ? `Eingang – ${count} ${count === 1 ? 'Punkt wartet' : 'Punkte warten'}` : 'Eingang – nichts wartet';
+                bell.setAttribute('aria-label', bell.title);
+                if (!drawer.hidden) renderInbox();
+            },
+            // Kurzes Wackeln der Glocke, wenn etwas Neues hereinkommt.
+            ring() { bell.classList.remove('is-ringing'); void bell.offsetWidth; bell.classList.add('is-ringing'); window.setTimeout(() => bell.classList.remove('is-ringing'), 1200); }
+        };
+    }
+    function renderInbox() {
+        const waiting = document.getElementById('inboxWaiting');
+        const recent = document.getElementById('inboxRecent');
+        if (!waiting || !recent) return;
+        waiting.replaceChildren(...inboxItems.map(item => {
+            const row = document.createElement('li');
+            row.dataset.key = String(item.key || '').split(':')[0];
+            const link = document.createElement('a');
+            link.href = item.href || 'index.html';
+            link.className = 'inbox-link';
+            const strong = document.createElement('strong'); strong.textContent = item.title;
+            const span = document.createElement('span'); span.textContent = item.text || '';
+            link.append(strong, span);
+            row.append(link);
+            if (item.action && typeof item.action.run === 'function') {
+                const button = document.createElement('button');
+                button.type = 'button'; button.className = 'button-primary inbox-action'; button.textContent = item.action.label;
+                button.addEventListener('click', async () => { button.disabled = true; const ok = await item.action.run(); if (ok) row.remove(); else button.disabled = false; document.getElementById('inboxWaitingEmpty').hidden = Boolean(waiting.children.length); });
+                row.append(button);
+            }
+            return row;
+        }));
+        document.getElementById('inboxWaitingEmpty').hidden = Boolean(inboxItems.length);
+        const list = (window.Notices?.history() || []).slice(0, 12);
+        recent.replaceChildren(...list.map(item => {
+            const row = document.createElement('li');
+            row.dataset.kind = item.kind;
+            const link = document.createElement(item.href ? 'a' : 'div');
+            if (item.href) link.href = item.href;
+            link.className = 'inbox-link';
+            const strong = document.createElement('strong'); strong.textContent = item.title;
+            const span = document.createElement('span'); span.textContent = item.text || '';
+            const small = document.createElement('small'); small.textContent = window.Notices?.timeText(item.at) || '';
+            link.append(strong, span, small);
+            row.append(link);
+            return row;
+        }));
+        document.getElementById('inboxRecentEmpty').hidden = Boolean(list.length);
+    }
+
+    // ---------- R102: Schnell öffnen (Strg + K) ----------
+    // Tippen, was man sucht („rez“, „tank“, „fest“) – Pfeiltasten, Enter öffnet. Findet alle Seiten und Bereiche des Menüs.
+    const fold = text => String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
+    function quickTargets() {
+        const list = [];
+        NAV.forEach(section => section.items.forEach(item => {
+            list.push({ label: item.label, hint: [section.group, item.hint].filter(Boolean).join(' · '), href: item.href, icon: item.icon });
+            (item.children || []).forEach(child => list.push({ label: `${item.label} › ${child.label}`, hint: child.hint || section.group, href: `${item.href.replace(/\?.*$/, '')}?ansicht=${child.view}`, icon: item.icon }));
+        }));
+        if (!document.getElementById('switchToPortal')?.hidden) list.push({ label: 'Zur Dolmetscher-App', hint: 'Portal der Dolmetscher', href: 'portal.html', icon: ICONS.swap });
+        list.push({ label: document.documentElement.dataset.theme === 'dark' ? 'Helle Ansicht' : 'Dunkle Ansicht', hint: 'Hell / Dunkel umschalten', run: () => document.getElementById('themeToggle').click(), icon: ICONS.moon });
+        list.push({ label: document.documentElement.dataset.nav === 'compact' ? 'Menü breit anzeigen' : 'Menü schmal anzeigen', hint: 'Seitenleiste', run: toggleNav, icon: ICONS.collapse });
+        list.push({ label: 'Eingang öffnen', hint: 'Was gerade wartet', run: () => window.AppInbox?.open(), icon: ICONS.bell });
+        return list;
+    }
+    function buildQuickOpen() {
+        const dialog = document.createElement('dialog');
+        dialog.id = 'quickOpen';
+        dialog.className = 'quick-open';
+        dialog.setAttribute('aria-label', 'Seite suchen und öffnen');
+        dialog.innerHTML = `
+            <form class="quick-open-form" role="search">
+                ${ICONS.search}
+                <input type="search" id="quickOpenInput" placeholder="Seite oder Bereich suchen …" autocomplete="off" spellcheck="false" aria-label="Seite oder Bereich suchen" aria-controls="quickOpenList" aria-expanded="true" role="combobox">
+                <kbd>Esc</kbd>
+            </form>
+            <ul id="quickOpenList" class="quick-open-list" role="listbox"></ul>
+            <p class="quick-open-foot">↑↓ wählen · Enter öffnet · Strg + K von überall</p>`;
+        document.body.append(dialog);
+        const input = dialog.querySelector('#quickOpenInput');
+        const list = dialog.querySelector('#quickOpenList');
+        let rows = [];
+        let active = 0;
+        const paint = () => rows.forEach((row, index) => { row.classList.toggle('is-active', index === active); row.setAttribute('aria-selected', String(index === active)); if (index === active) row.scrollIntoView({ block: 'nearest' }); });
+        const choose = target => { dialog.close(); if (!target) return; if (typeof target.run === 'function') target.run(); else window.location.href = target.href; };
+        const render = () => {
+            const query = fold(input.value.trim());
+            const words = query.split(/\s+/).filter(Boolean);
+            const scored = quickTargets().map(target => {
+                const label = fold(target.label); const hint = fold(target.hint);
+                if (!words.length) return { target, score: 1 };
+                let score = 0;
+                for (const word of words) {
+                    if (label.startsWith(word)) score += 3;
+                    else if (label.includes(word)) score += 2;
+                    else if (hint.includes(word)) score += 1;
+                    else return null;
+                }
+                return { target, score };
+            }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 10);
+            rows = scored.map(({ target }) => {
+                const row = document.createElement('li');
+                row.setAttribute('role', 'option');
+                row.innerHTML = `${target.icon || ''}<span><strong>${target.label}</strong>${target.hint ? `<small>${target.hint}</small>` : ''}</span>`;
+                row.addEventListener('mousedown', event => { event.preventDefault(); choose(target); });
+                row.dataset.href = target.href || '';
+                return row;
+            });
+            list.replaceChildren(...rows);
+            if (!rows.length) { const empty = document.createElement('li'); empty.className = 'quick-open-empty'; empty.textContent = 'Nichts gefunden – anders schreiben, zum Beispiel „Rezepte“ oder „Tankkarten“.'; list.append(empty); }
+            active = 0; paint();
+            list.dataset.targets = JSON.stringify(scored.map(({ target }) => target.label));
+        };
+        input.addEventListener('input', render);
+        dialog.querySelector('form').addEventListener('submit', event => { event.preventDefault(); const picked = quickTargets().find(target => target.label === (rows[active]?.querySelector('strong')?.textContent || '')); choose(picked); });
+        input.addEventListener('keydown', event => {
+            if (event.key === 'ArrowDown') { event.preventDefault(); active = Math.min(rows.length - 1, active + 1); paint(); }
+            else if (event.key === 'ArrowUp') { event.preventDefault(); active = Math.max(0, active - 1); paint(); }
+        });
+        dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+        const open = () => { if (dialog.open) return; input.value = ''; render(); dialog.showModal(); input.focus(); };
+        document.getElementById('quickOpenButton').addEventListener('click', open);
+        document.addEventListener('keydown', event => {
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') { event.preventDefault(); open(); }
+        });
+        window.openQuickOpen = open;
     }
 
     // Anzeige oben in der Mitte: grün = gespeichert (5 Sekunden), rot = Problem (bleibt länger).
