@@ -190,14 +190,16 @@
         card.addEventListener('pointercancel', endDrag);
         card.addEventListener('click', event => { if (card.dataset.swiping) { event.stopImmediatePropagation(); event.preventDefault(); } }, true);
 
+        history.unshift({ id, kind, title: options.title || '', text: options.text || '', href: options.href || '', at: options.at || new Date().toISOString() });
+        if (history.length > HISTORY_MAX) history.length = HISTORY_MAX;
+        document.dispatchEvent(new CustomEvent('tt-notice', { detail: history[0] }));
+        // Ist der Eingang (Glocke) gerade offen, steht die Meldung dort unter „Zuletzt gemeldet“ – keine Karte darüber.
+        if (document.body.classList.contains('inbox-open')) { gone = true; return { element: card, dismiss: () => null }; }
         // Höchstens vier Karten gleichzeitig – die älteste geht.
         box.prepend(card);
         while (box.children.length > 4) box.lastElementChild.remove();
         raise();
         run();
-        history.unshift({ id, kind, title: options.title || '', text: options.text || '', href: options.href || '', at: options.at || new Date().toISOString() });
-        if (history.length > HISTORY_MAX) history.length = HISTORY_MAX;
-        document.dispatchEvent(new CustomEvent('tt-notice', { detail: history[0] }));
         return { element: card, dismiss };
     }
 

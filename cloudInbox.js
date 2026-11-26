@@ -142,7 +142,7 @@
         renderState(profile);
         let counts;
         try { counts = await TerminCloud.inboxCounts(); } catch (error) { return; }
-        if (!counts) { renderUrgent([]); BADGES.forEach(page => setBadge(page, 0)); window.AppCars?.set([], false); const box = document.getElementById('navStorage'); if (box) box.hidden = true; return; }
+        if (!counts) { renderUrgent([]); BADGES.forEach(page => setBadge(page, 0)); window.AppCars?.set([], false); window.AppFuel?.set({ cards: [], returns: [] }, false); const box = document.getElementById('navStorage'); if (box) box.hidden = true; return; }
         setBadge('abrechnung', counts.payroll);
         setBadge('fahrzeugakte', counts.damages + counts.alerts + (counts.requests || 0));
         setBadge('team', counts.accounts);
@@ -176,7 +176,10 @@
             if ((counts.requests || 0) > (seen.requests || 0)) messages.push(['Ein angefordertes Foto ist da (Fuhrpark)', 'fahrzeugakte.html']);
             if ((counts.appointments || 0) > (seen.appointments || 0)) messages.push(['Ein Dolmetscher hat einen neuen Termin gemeldet', 'neueTermine.html']);
             // Auf der Seite „Nachrichten“ meldet der Chat neue Nachrichten selbst (mit Namen).
-            if ((counts.chat || 0) > (seen.chat || 0) && document.body.dataset.page !== 'nachrichten') messages.push(['Neue Nachricht eines Dolmetschers', 'nachrichten.html']);
+            // Tankkarten-Rückgaben zählen hier nicht – die laufen über die Tankkarten-Glocke (R106).
+            const chatNow = (counts.chat || 0) - (counts.fuelReturns || []).length;
+            const chatBefore = (seen.chat || 0) - (Array.isArray(seen.fuelReturns) ? seen.fuelReturns.length : 0);
+            if (chatNow > chatBefore && document.body.dataset.page !== 'nachrichten') messages.push(['Neue Nachricht eines Dolmetschers', 'nachrichten.html']);
             if ((counts.corrections || 0) > (seen.corrections || 0)) messages.push(['Ein Dolmetscher hat etwas zurückgenommen oder korrigiert', 'index.html#korrekturen']);
             if ((counts.driverNotes || 0) > (seen.driverNotes || 0)) messages.push(['Meldung über einen Vorfahrer (nicht sauber, Tank leer oder Schaden)', 'fahrzeugakte.html']);
             if ((counts.doctor || 0) > (seen.doctor || 0)) messages.push(['Neue Meldung des Arztes an die Einsatzleitung', 'index.html#arzt']);
@@ -185,6 +188,8 @@
         try { localStorage.setItem(SEEN_KEY, JSON.stringify(counts)); } catch (error) { /* ohne Speicher gibt es nur die Schilder */ }
         // R104: Auto-Glocke – wer hat noch ein Auto (ab 14:30 Uhr sichtbar), dazu um 14:30 und 16:30 Uhr eine Karte von der Seite.
         if (window.AppCars) { window.AppCars.set(TerminCloud.isStaff(profile) ? (counts.carsOut || []) : [], TerminCloud.isStaff(profile)); noticeCars(counts.carsOut || []); }
+        // R106: Tankkarten-Glocke – wer hat gerade eine Karte, und wer hat sie laut Nachricht abgegeben (Zurücknehmen für Admins).
+        if (window.AppFuel) window.AppFuel.set(TerminCloud.isStaff(profile) ? { cards: counts.fuelOut || [], returns: counts.fuelReturns || [], admin: TerminCloud.isAdmin(profile), takeBack: takeBackFuelCard } : { cards: [], returns: [] }, TerminCloud.isStaff(profile));
         // R102: Glocke oben rechts – auf jeder Seite dieselbe Liste wie im Start-Pop-up.
         if (window.AppInbox) window.AppInbox.setItems(TerminCloud.isStaff(profile) ? inboxItems(counts, profile) : []);
         // R102: Neue Nachricht eines Dolmetschers – Karte von der Seite mit Name und Text (nicht auf „Nachrichten“, dort macht es der Chat selbst).
@@ -199,7 +204,7 @@
             // Nachrichten kamen eben schon als Karte mit Name und Text.
             if (chatShown && /^Neue Nachricht/.test(message)) return;
             // R102: Wie eine Mitteilung auf dem Handy: schiebt sich von der Seite herein, bleibt kurz, ein Tipp öffnet die Seite.
-            const [title, icon] = NOTICE_TITLE.find(([pattern]) => pattern.test(href)) || ['Medical Office Bonn', 'info'];
+            const [, title, icon] = NOTICE_TITLE.find(([pattern]) => pattern.test(href)) || [null, 'Medical Office Bonn', 'info'];
             if (window.Notices) { window.Notices.show({ id: `inbox:${href}:${message}`, title, text: message, icon, href, duration: 9000 }); window.AppInbox?.ring(); }
             else if (typeof showToast === 'function') showToast(message, 'info', { duration: 9000, keep: true, href });
             if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
@@ -228,7 +233,6 @@
         try { localStorage.setItem(CARS_NOTICE_KEY, JSON.stringify([...done.filter(item => item.startsWith(TerminCloud.todayIso())), key])); } catch (error) { /* dann beim nächsten Mal */ }
         const short = due.slice(0, 4).map(item => `${item.name.split(' ')[0]} · ${item.plate}${item.type === 'Mietwagen' ? ' (Miet)' : ''}`).join(' · ');
         window.Notices.show({ id: `cars:${key}`, kind: 'warn', icon: 'car', title: `${due.length} ${due.length === 1 ? 'Auto' : 'Autos'} noch draußen`, text: `${short}${due.length > 4 ? ` · +${due.length - 4}` : ''}`, verbatim: true, openLabel: 'Wer muss abgeben? ›', onOpen: () => window.AppCars?.open(), duration: 15000 });
-        window.AppInbox?.ring();
     }
 
     // ---------- R102: Karte von der Seite bei neuen Nachrichten ----------
@@ -241,7 +245,8 @@
             // Erster Aufruf in dieser Sitzung: Was schon da ist, steht im Pop-up / Eingang – nur Neues bekommt eine Karte.
             if (!sessionStorage.getItem(CHAT_SEEN_KEY)) { list.forEach(item => chatSeen.add(item.id)); remember(); return false; }
         }
-        const fresh = list.filter(item => !chatSeen.has(item.id));
+        // Tankkarten-Rückgaben laufen über die Tankkarten-Glocke, nicht über die Mitteilungen (R106).
+        const fresh = list.filter(item => !chatSeen.has(item.id) && item.kind !== 'tankkarte' && !/^TANKKARTE\b/.test(item.text || ''));
         list.forEach(item => chatSeen.add(item.id));
         if (fresh.length) remember();
         if (!fresh.length || !window.Notices) return false;
@@ -289,8 +294,7 @@
         const items = [];
         const add = (key, title, text, href, action) => items.push({ key, title, text, href, action });
         (counts.urgent || []).forEach(item => add(`urgent:${item.id}`, `EILMELDUNG · ${item.name}`, item.text, `nachrichten.html?an=${encodeURIComponent(item.threadId)}`));
-        (counts.fuelReturns || []).forEach(item => add(`fuel:${item.id}`, `Tankkarte abgegeben · ${item.name}`, item.text, `nachrichten.html?an=${encodeURIComponent(item.threadId)}`,
-            TerminCloud.isAdmin(profile) && item.refId ? { label: 'Karte ins Büro zurücknehmen', run: () => takeBackFuelCard(item) } : null));
+        // R106: Tankkarten haben ihre eigene Glocke (AppFuel) – sie stehen nicht mehr im Pop-up / Eingang.
         (counts.editRequests || []).forEach(item => add(`edit:${item.id}`, `Korrekturanfrage · ${item.name}`, `${item.kind}${item.patient ? ` · ${item.patient}` : ''}${item.note ? ` – „${item.note}“` : ''} (älter als 14 Tage)`, 'neueBerichte.html',
             { label: 'Erlauben (48 Std.)', run: () => allowEdit(item) }));
         (counts.feedbackNew || []).forEach(item => add(`feedback:${item.id}`, `Problemmeldung · ${item.name}`, `${item.area}: ${item.text}`, 'technik.html'));

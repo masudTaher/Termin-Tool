@@ -144,6 +144,11 @@ const TerminCloud = (() => {
             return { id: item.id, name: item.driver_name || 'Fahrer', driverId: item.driver_id || null, plate: vehicle.plate || '?', type: vehicle.type === 'Mietwagen' ? 'Mietwagen' : 'Diplomatisch', brand: vehicle.brand || '',
                 since: String(item.start_time || '').slice(0, 5), date: item.date, keep: keepsOvernight(item) || Boolean(item.emergency), reason: item.emergency ? 'Notdienst' : item.keep_until ? 'über Nacht erlaubt' : '' };
         }).sort((left, right) => Number(left.keep) - Number(right.keep) || String(left.name).localeCompare(String(right.name), 'de'));
+        // R106: Tankkarten, die gerade nicht im Büro sind (bei einer Person oder an einem Standort) – für die Tankkarten-Glocke.
+        const fuelRows = await client.from('tt_fuel_cards').select('id, number, note, active, holder_id, holder_name, assigned_at').eq('active', true);
+        const fuelOut = fuelRows.error ? [] : fuelRows.data.filter(item => item.holder_id || String(item.holder_name || '').trim())
+            .map(item => ({ id: item.id, number: item.number || '', note: item.note || '', name: item.holder_name || 'Unbekannt', holderId: item.holder_id || null, place: !item.holder_id, since: item.assigned_at }))
+            .sort((left, right) => Number(left.place) - Number(right.place) || String(left.name).localeCompare(String(right.name), 'de'));
         // R103: Problemmeldungen aus der App (Update 63) – offene zählen fürs Menü, ungesehene fürs Pop-up / die Glocke. Fehlt die Tabelle: leer.
         const feedbackRows = await client.from('tt_feedback').select('id, profile_name, area, text, status, seen_at, created_at').neq('status', 'erledigt').order('created_at', { ascending: false }).limit(50);
         const feedbackOpen = feedbackRows.error ? [] : feedbackRows.data;
@@ -178,7 +183,7 @@ const TerminCloud = (() => {
             // R102: alle ungelesenen Nachrichten mit Text – für die Mitteilung von der Seite (Name, Text, Uhrzeit, ein Tipp öffnet das Gespräch)
             chatNew: unreadChat.error ? [] : unreadChat.data.map(item => ({ id: item.id, kind: item.kind || '', urgent: Boolean(item.urgent), name: item.sender_name || 'Dolmetscher', threadId: item.thread_id, text: String(item.body || '').replace(/\s+/g, ' ').trim().slice(0, 220), at: item.created_at })),
             corrections: corrections.error ? 0 : corrections.data.length, replies, fuelReturns, editRequests,
-            carsOut, feedback: feedbackOpen.length, feedbackUnseen: feedbackOpen.filter(item => !item.seen_at).length,
+            carsOut, fuelOut, feedback: feedbackOpen.length, feedbackUnseen: feedbackOpen.filter(item => !item.seen_at).length,
             feedbackNew: feedbackOpen.filter(item => !item.seen_at).map(item => ({ id: item.id, name: item.profile_name || 'Dolmetscher', area: item.area, text: String(item.text || '').slice(0, 160), at: item.created_at })) };
     }
 

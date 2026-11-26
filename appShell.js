@@ -250,7 +250,89 @@
         applyNav();
         buildInbox();
         buildCarsBell();
+        buildFuelBell();
         buildQuickOpen();
+    }
+
+    // ---------- R106: Tankkarten-Glocke ----------
+    // Wer hat gerade eine Tankkarte (oder an welchem Standort liegt sie)? Dazu Rückgaben, die ein Dolmetscher per Nachricht
+    // gemeldet hat – der Admin nimmt die Karte hier mit einem Klick ins Büro zurück. Keine Karten von der Seite, nur die Glocke.
+    let fuelState = { cards: [], returns: [], admin: false, takeBack: null };
+    function buildFuelBell() {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'fuelBell';
+        button.className = 'fuel-bell';
+        button.hidden = true;
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-controls', 'fuelPanel');
+        button.innerHTML = `${ICONS.card}<b class="fuel-bell-count" hidden></b>`;
+        const panel = document.createElement('div');
+        panel.id = 'fuelPanel';
+        panel.className = 'cars-panel fuel-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-labelledby', 'fuelPanelTitle');
+        panel.hidden = true;
+        panel.innerHTML = `<header class="cars-panel-head"><h2 id="fuelPanelTitle">Tankkarten unterwegs</h2><button type="button" class="cars-panel-close" id="fuelPanelClose" aria-label="Schließen">×</button></header>
+            <ul class="cars-list" id="fuelList"></ul>
+            <footer class="cars-panel-foot"><a href="fahrzeugakte.html?ansicht=tankkarten" class="button-secondary">Tankkarten verwalten</a></footer>`;
+        document.body.append(button, panel);
+        const setOpen = open => {
+            panel.hidden = !open;
+            button.setAttribute('aria-expanded', String(open));
+            if (open) { renderFuel(); window.setTimeout(() => document.getElementById('fuelPanelClose').focus(), 30); }
+        };
+        button.addEventListener('click', () => setOpen(panel.hidden));
+        document.getElementById('fuelPanelClose').addEventListener('click', () => setOpen(false));
+        document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) setOpen(false); });
+        document.addEventListener('click', event => { if (!panel.hidden && !panel.contains(event.target) && !button.contains(event.target)) setOpen(false); });
+        const refresh = () => {
+            button.hidden = button.dataset.ready !== '1';
+            const count = fuelState.cards.length;
+            const badge = button.querySelector('.fuel-bell-count');
+            badge.hidden = !count; badge.textContent = String(count);
+            button.classList.toggle('is-out', count > 0);
+            button.classList.toggle('has-return', fuelState.returns.length > 0);
+            button.title = fuelState.returns.length ? `${fuelState.returns.length} ${fuelState.returns.length === 1 ? 'Tankkarte wurde' : 'Tankkarten wurden'} abgegeben – bitte ins Büro zurücknehmen` : count ? `${count} ${count === 1 ? 'Tankkarte ist' : 'Tankkarten sind'} unterwegs` : 'Alle Tankkarten sind im Büro';
+            button.setAttribute('aria-label', button.title);
+            if (!panel.hidden) renderFuel();
+        };
+        window.AppFuel = {
+            set(state, ready = true) { fuelState = { cards: [], returns: [], admin: false, takeBack: null, ...(state || {}) }; button.dataset.ready = ready ? '1' : '0'; refresh(); },
+            open: () => { refresh(); window.setTimeout(() => setOpen(true), 0); }, close: () => setOpen(false), state: () => fuelState
+        };
+    }
+    function renderFuel() {
+        const list = document.getElementById('fuelList');
+        if (!list) return;
+        const day = iso => iso ? new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
+        const returnedIds = new Set(fuelState.returns.map(item => item.refId).filter(Boolean));
+        list.replaceChildren(...fuelState.cards.map(item => {
+            const row = document.createElement('li');
+            const returned = returnedIds.has(item.id) || fuelState.returns.some(entry => !entry.refId && entry.name === item.name);
+            row.className = `cars-item fuel-item${item.place ? ' is-allowed' : ''}${returned ? ' is-returned' : ''}`;
+            const name = document.createElement('strong'); name.textContent = item.name;
+            const card = document.createElement('span'); card.className = 'cars-item-car'; card.textContent = `Karte ${item.number}`; card.setAttribute('data-no-i18n', '');
+            const meta = document.createElement('small');
+            meta.textContent = returned ? 'abgegeben – laut Nachricht wieder im Büro' : item.place ? 'liegt am Standort' : item.since ? `seit ${day(item.since)}` : '';
+            row.append(name, card, meta);
+            if (returned && fuelState.admin && typeof fuelState.takeBack === 'function') {
+                const entry = fuelState.returns.find(r => r.refId === item.id) || fuelState.returns.find(r => r.name === item.name);
+                const take = document.createElement('button');
+                take.type = 'button'; take.className = 'button-primary fuel-take'; take.textContent = 'Zurücknehmen';
+                take.addEventListener('click', async event => { event.stopPropagation(); take.disabled = true; const ok = await fuelState.takeBack(entry); if (!ok) take.disabled = false; });
+                row.append(take);
+            } else if (item.holderId) {
+                const link = document.createElement('a');
+                link.href = `nachrichten.html?an=${encodeURIComponent(item.holderId)}`;
+                link.className = 'cars-item-chat'; link.title = `${item.name} anschreiben`; link.setAttribute('aria-label', `${item.name} anschreiben`);
+                link.innerHTML = ICONS.message;
+                row.append(link);
+            }
+            return row;
+        }));
+        if (!fuelState.cards.length) { const empty = document.createElement('li'); empty.className = 'cars-empty'; empty.textContent = 'Alle Tankkarten sind im Büro.'; list.append(empty); }
     }
 
     // ---------- R104: Auto-Glocke ab 14:30 Uhr ----------
@@ -429,7 +511,8 @@
             return row;
         }));
         document.getElementById('inboxWaitingEmpty').hidden = Boolean(inboxItems.length);
-        const list = (window.Notices?.history() || []).slice(0, 12);
+        // Autos und Tankkarten haben eigene Glocken – hier nur der Rest.
+        const list = (window.Notices?.history() || []).filter(item => !/^(cars|fuel):/.test(String(item.id))).slice(0, 12);
         recent.replaceChildren(...list.map(item => {
             const row = document.createElement('li');
             row.dataset.kind = item.kind;
