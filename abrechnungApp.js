@@ -264,6 +264,125 @@
         window.refreshCloudInbox?.();
     }
 
+    // ---------- R107: Kalender je Person ----------
+    // Grün = Termin beendet (zählt von selbst). Blau = vom Büro eingetragener Tag (Klick entfernt ihn). Gelb = vom Dolmetscher
+    // gemeldet, noch zu prüfen. Stern = Sondertag mit Betrag. Leerer Tag: Klick trägt ihn als Arbeitstag ein.
+    // Schalter „Sondertag“: Klick auf einen Tag öffnet Betrag und Grund; ein vorhandener Sondertag lässt sich ändern oder entfernen.
+    const calendarMode = new Map();   // je Person: 'day' | 'special'
+    function buildCalendar(row, { days, specialByDate, extraByDate }) {
+        const id = Abrechnung.key(row.name);
+        const range = Abrechnung.monthRange(month);
+        const [year, monthNumber] = month.split('-').map(Number);
+        const daysInMonth = new Date(year, monthNumber, 0).getDate();
+        const firstWeekday = (new Date(year, monthNumber - 1, 1).getDay() + 6) % 7;   // Montag = 0
+        const today = todayIso();
+        const mode = calendarMode.get(id) || 'day';
+        const wrap = el('div', 'pay-calendar');
+        wrap.dataset.mode = mode;
+        wrap.dataset.person = id;
+        const head = el('div', 'pay-calendar-head');
+        head.append(el('strong', null, range.label));
+        const modes = el('div', 'view-switch pay-calendar-modes');
+        modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'Was ein Klick auf einen Tag macht');
+        [['day', 'Arbeitstag'], ['special', 'Sondertag €']].forEach(([value, label]) => {
+            const button = el('button', null, label); button.type = 'button'; button.dataset.calendarMode = value;
+            button.setAttribute('aria-pressed', String(value === mode));
+            button.addEventListener('click', () => { calendarMode.set(id, value); renderList(); });
+            modes.append(button);
+        });
+        head.append(modes);
+        wrap.append(head);
+        const grid = el('div', 'pay-calendar-grid');
+        ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach(name => grid.append(el('span', 'pay-calendar-weekday', name)));
+        for (let i = 0; i < firstWeekday; i++) grid.append(el('span', 'pay-calendar-empty'));
+        for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber++) {
+            const date = `${month}-${String(dayNumber).padStart(2, '0')}`;
+            const day = days.find(item => item.date === date) || { done: [], open: [] };
+            const special = specialByDate.get(date);
+            const extra = extraByDate.get(date);
+            const auto = day.done.length > 0;
+            const cell = el('button', 'pay-calendar-day'); cell.type = 'button'; cell.dataset.date = date;
+            const weekendDay = [5, 6].includes((firstWeekday + dayNumber - 1) % 7);
+            if (weekendDay) cell.classList.add('is-weekend');
+            if (date > today) cell.classList.add('is-future');
+            if (auto) cell.classList.add('is-auto');
+            else if (extra?.status === 'bestätigt') cell.classList.add('is-extra');
+            else if (extra?.status === 'gemeldet') cell.classList.add('is-wait');
+            else if (extra?.status === 'abgelehnt') cell.classList.add('is-no');
+            else if (day.open.length) cell.classList.add('is-open');
+            if (special) cell.classList.add('is-special');
+            cell.append(el('span', 'pay-calendar-num', String(dayNumber)));
+            if (special) cell.append(el('span', 'pay-calendar-amount', euro(special.amount)));
+            cell.title = [auto ? `Termin beendet: ${day.done.join(' · ')}` : extra ? (extra.status === 'bestätigt' ? 'Zusätzlicher Arbeitstag (Büro) – Klick entfernt ihn' : extra.status === 'gemeldet' ? 'Vom Dolmetscher gemeldet – unten bestätigen oder ablehnen' : 'Abgelehnt') : day.open.length ? 'Termin geplant, noch nicht beendet' : 'Klick: als Arbeitstag eintragen', special ? `Sondertag ${euro(special.amount)}${special.job ? ` · ${special.job}` : ''}` : ''].filter(Boolean).join(' — ');
+            cell.addEventListener('click', () => onCalendarClick(row, { date, auto, extra, special, mode: calendarMode.get(id) || 'day' }));
+            grid.append(cell);
+        }
+        wrap.append(grid);
+        const legend = el('p', 'pay-calendar-legend');
+        legend.innerHTML = '<i class="is-auto"></i> Termin beendet · <i class="is-extra"></i> vom Büro eingetragen · <i class="is-wait"></i> gemeldet · <i class="is-special"></i> Sondertag · Klick auf einen leeren Tag trägt ihn ein, Klick auf einen blauen entfernt ihn.';
+        wrap.append(legend);
+        return wrap;
+    }
+    async function onCalendarClick(row, { date, auto, extra, special, mode }) {
+        if (mode === 'special') { await quickSpecialDay(row, date, special, { hasWorkday: auto || extra?.status === 'bestätigt' }); return; }
+        if (auto) { showToast('Dieser Tag zählt schon von selbst (Termin beendet).', 'info'); return; }
+        if (extra) {
+            if (extra.status === 'gemeldet') { showToast('Diesen Tag hat der Dolmetscher gemeldet – bitte unten in der Liste bestätigen oder ablehnen.', 'info'); return; }
+            await removeExtraDay(extra); return;
+        }
+        if (!extraDaysReady) { showToast('Dafür fehlt noch ein Datenbank-Update (Update 43). Bitte supabase/update-43.sql im SQL Editor ausführen.', 'error'); return; }
+        const { error } = await client.from('tt_extra_days').insert({ date, person_name: row.name, profile_id: row.profileId || null, note: '', source: 'büro', status: 'bestätigt', created_by: profile?.full_name || 'Büro' });
+        if (error) { showToast(TerminCloud.germanError(error), 'error'); return; }
+        showToast(`${Abrechnung.longDate(date)} als Arbeitstag für ${row.name} eingetragen.`, 'success');
+        await refresh();
+    }
+    // Sondertag direkt aus dem Kalender: Betrag und Grund – vorhandener Sondertag lässt sich ändern oder entfernen.
+    function quickSpecialDay(row, date, existing, { hasWorkday = true } = {}) {
+        return new Promise(resolve => {
+            const dialog = el('dialog', 'confirm-dialog special-quick');
+            dialog.setAttribute('aria-labelledby', 'specialQuickTitle');
+            const title = el('h2', null, existing ? 'Sondertag ändern' : 'Sondertag eintragen'); title.id = 'specialQuickTitle';
+            const info = el('p', 'field-hint', `${row.name} · ${Abrechnung.longDate(date)} – der Betrag ersetzt an diesem Tag den Tagessatz (${euro(rate)}).`);
+            const amountLabel = el('label', 'field-label', 'Betrag (€)'); amountLabel.htmlFor = 'specialQuickAmount';
+            const amount = el('input'); amount.type = 'number'; amount.id = 'specialQuickAmount'; amount.min = '0'; amount.step = '0.01'; amount.required = true; amount.value = existing ? String(existing.amount) : '';
+            const jobLabel = el('label', 'field-label', 'Grund / Einsatz'); jobLabel.htmlFor = 'specialQuickJob';
+            const job = el('input'); job.type = 'text'; job.id = 'specialQuickJob'; job.maxLength = 160; job.placeholder = 'zum Beispiel: Flughafen Frankfurt, Abflug 21:55'; job.value = existing?.job || '';
+            const countsLabel = el('label', 'field-label', 'Zählt'); countsLabel.htmlFor = 'specialQuickCounts';
+            const counts = el('select'); counts.id = 'specialQuickCounts';
+            [['Ja', 'Ja – wird so gerechnet'], ['prüfen', 'prüfen – noch offen'], ['Nein', 'Nein – zählt nicht']].forEach(([value, text]) => { const option = el('option', null, text); option.value = value; counts.append(option); });
+            counts.value = existing?.counts || 'Ja';
+            const status = el('p', 'gate-sheet-status'); status.setAttribute('role', 'alert');
+            const buttons = el('div', 'modal-buttons');
+            const cancel = el('button', 'button-secondary', 'Abbrechen'); cancel.type = 'button';
+            const ok = el('button', 'button-primary', existing ? 'Speichern' : 'Sondertag eintragen'); ok.type = 'button';
+            buttons.append(cancel, ok);
+            if (existing && existing.id) { const remove = el('button', 'button-quiet-danger', 'Sondertag entfernen'); remove.type = 'button'; buttons.prepend(remove); remove.addEventListener('click', async () => { const { error } = await client.from('tt_special_days').delete().eq('id', existing.id); if (error) { status.textContent = TerminCloud.germanError(error); return; } finish(true); showToast('Sondertag entfernt.', 'success'); await refresh(); }); }
+            dialog.append(title, info, amountLabel, amount, jobLabel, job, countsLabel, counts, status, buttons);
+            document.body.append(dialog);
+            const finish = result => { dialog.close(); dialog.remove(); resolve(result); };
+            cancel.addEventListener('click', () => finish(false));
+            dialog.addEventListener('cancel', event => { event.preventDefault(); finish(false); });
+            ok.addEventListener('click', async () => {
+                const value = Number(amount.value);
+                if (!(value > 0)) { status.textContent = 'Bitte den Betrag eintragen.'; amount.focus(); return; }
+                ok.disabled = true;
+                const rowData = { person_name: row.name, date, job: job.value.trim(), amount: value, counts: counts.value, hint: '' };
+                const { error } = existing && existing.id
+                    ? await client.from('tt_special_days').update(rowData).eq('id', existing.id)
+                    : await client.from('tt_special_days').insert({ ...rowData, source: 'manuell' });
+                // Ein Sondertag ist auch ein Arbeitstag: Fehlt der Tag noch, wird er mit eingetragen (sonst würde er vom Tagessatz abgezogen).
+                if (!error && !existing && !hasWorkday && extraDaysReady) await client.from('tt_extra_days').insert({ date, person_name: row.name, profile_id: row.profileId || null, note: 'Sondertag', source: 'büro', status: 'bestätigt', created_by: profile?.full_name || 'Büro' });
+                ok.disabled = false;
+                if (error) { status.textContent = TerminCloud.germanError(error); return; }
+                finish(true);
+                showToast(existing ? 'Sondertag geändert.' : `Sondertag ${euro(value)} am ${Abrechnung.longDate(date)} für ${row.name} eingetragen.`, 'success');
+                await refresh();
+            });
+            dialog.showModal();
+            amount.focus();
+        });
+    }
+
     function payBox(title, ...nodes) {
         const box = el('section', 'pay-box');
         box.append(el('h3', null, title), ...nodes);
@@ -341,6 +460,8 @@
         addDay.addEventListener('click', () => openExtraDay(row));
         const dayLinks = el('div', 'pay-links');
         dayLinks.append(addDay, tabLink('Sondertag eintragen oder ändern', 'special'));
+        // R107: Kalender – Tage anklicken statt Datum tippen (für Personen ohne App trägt das Büro so den ganzen Monat ein).
+        const calendar = buildCalendar(row, { days, specialByDate, extraByDate });
         const dayBox = payBox(`Arbeitstage (${row.workdays ?? '–'})`, dayNote, dayList, dayLinks);
 
         // 3 · Belege
@@ -411,7 +532,8 @@
             receiptChips.append(chip);
         });
         const side = el('section', 'pay-box pay-glance-side');
-        side.append(el('h3', null, `Arbeitstage (${row.workdays ?? '–'})`), chips, el('h3', 'pay-glance-second', `Belege (${row.receiptCount}) · ${euro(row.receiptSum)}`), receiptChips);
+        // R107: statt der Datums-Chips der anklickbare Kalender (die Chips bleiben als Tooltip-Quelle in der Detailliste erhalten).
+        side.append(el('h3', null, `Arbeitstage (${row.workdays ?? '–'})`), calendar, el('h3', 'pay-glance-second', `Belege (${row.receiptCount}) · ${euro(row.receiptSum)}`), receiptChips);
         if (!row.receipts.length) receiptChips.append(el('span', 'pay-hint', 'keine'));
         glance.append(bill, side);
         const more = el('button', 'button-secondary fleet-end-button pay-more', moreDetails ? 'Weniger Details' : 'Mehr Details');
@@ -1040,8 +1162,25 @@
         const row = { person_name: name, profile_id: profiles.find(item => Abrechnung.key(item.full_name) === Abrechnung.key(name))?.id || null, date: $('receiptDate').value, place: $('receiptPlace').value.trim(), amount: Number($('receiptAmount').value), kind: $('receiptKind').value, proof: $('receiptProof').value, note: $('receiptNote').value.trim(), status: 'geprüft', source: 'manuell' };
         const range = Abrechnung.monthRange(month);
         if (row.date < range.start || row.date > range.end) { showToast(`Das Datum liegt nicht im ${range.label}.`, 'error'); return; }
-        // Beim Korrigieren bleiben Status, Herkunft und Foto des Belegs, wie sie sind.
-        const changes = { person_name: row.person_name, profile_id: row.profile_id, date: row.date, place: row.place, amount: row.amount, kind: row.kind, proof: row.proof, note: row.note };
+        // R107: Das Büro kann den Beleg (Foto oder PDF) für die Person hochladen – auch für Dolmetscher ohne App.
+        const file = $('receiptFile')?.files?.[0] || null;
+        if (file) {
+            $('receiptSubmit').disabled = true;
+            try {
+                const folder = row.profile_id || 'buero';
+                if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
+                    const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-beleg.pdf`;
+                    const upload = await client.storage.from('schaeden').upload(path, file, { contentType: 'application/pdf' });
+                    if (upload.error) throw upload.error;
+                    row.photo_path = path;
+                } else {
+                    row.photo_path = await TerminCloud.uploadPhoto(file, folder);
+                }
+            } catch (uploadError) { $('receiptSubmit').disabled = false; showToast(`Der Beleg konnte nicht hochgeladen werden: ${TerminCloud.germanError(uploadError)}`, 'error'); return; }
+            $('receiptSubmit').disabled = false;
+        }
+        // Beim Korrigieren bleiben Status und Herkunft des Belegs, wie sie sind; ein neues Foto ersetzt das alte.
+        const changes = { person_name: row.person_name, profile_id: row.profile_id, date: row.date, place: row.place, amount: row.amount, kind: row.kind, proof: row.proof, note: row.note, ...(row.photo_path ? { photo_path: row.photo_path } : {}) };
         const { error } = editingReceipt
             ? await client.from('tt_receipts').update(changes).eq('id', editingReceipt)
             : await client.from('tt_receipts').insert(row);
@@ -1049,6 +1188,7 @@
         const changed = Boolean(editingReceipt);
         const keepName = name;
         cancelReceiptEdit();
+        if ($('receiptFile')) $('receiptFile').value = '';
         if (!changed) $('receiptName').value = keepName;
         showToast(changed ? 'Beleg geändert' : 'Beleg gespeichert', 'success');
         await refresh();

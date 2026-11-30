@@ -3581,3 +3581,37 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .fuel-take { grid-area: chat; min-height: 30px; padding: 4px 10px; font-size: .76rem; white-space: nowrap; }
 .fuel-item:has(.fuel-take) { grid-template-columns: minmax(0, 1fr) auto auto; }
 @media (max-width: 760px) { .fuel-bell, :root[data-theme="dark"] .fuel-bell { width: 38px; height: 38px; inset-inline-end: 104px; } }
+
+/* ---------- R107: Kalender je Person in der Abrechnung ---------- */
+.pay-calendar { margin: 6px 0 10px; padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+.pay-calendar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pay-calendar-head strong { font-size: .92rem; }
+.pay-calendar-modes button { min-height: 30px; padding: 4px 10px; font-size: .78rem; }
+.pay-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.pay-calendar-weekday { padding: 2px 0; color: var(--muted); font-size: .68rem; font-weight: 700; text-align: center; text-transform: uppercase; }
+.pay-calendar-day, :root[data-theme="dark"] .pay-calendar-day { position: relative; display: flex; min-height: 40px; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 3px 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink-soft); font-size: .82rem; font-weight: 600; line-height: 1; cursor: pointer; transition: transform .08s ease, box-shadow .12s ease; }
+.pay-calendar-day:hover, :root[data-theme="dark"] .pay-calendar-day:hover { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(10, 25, 50, .12); border-color: var(--brand); background: var(--surface-hover); color: var(--ink); }
+.pay-calendar-day.is-extra:hover, :root[data-theme="dark"] .pay-calendar-day.is-extra:hover { background: var(--brand-soft); color: var(--brand); }
+.pay-calendar-day.is-wait:hover { background: #fff3dc; color: #8a5a00; }
+.pay-calendar-day.is-auto:hover, :root[data-theme="dark"] .pay-calendar-day.is-auto:hover { background: var(--ok-soft, #dff5ea); color: var(--ok, #157a4c); }
+.pay-calendar-day.is-weekend { background: color-mix(in srgb, var(--surface) 70%, var(--surface-soft)); }
+.pay-calendar-day.is-future { opacity: .55; }
+.pay-calendar-day.is-auto, :root[data-theme="dark"] .pay-calendar-day.is-auto { background: var(--ok-soft, #dff5ea); border-color: color-mix(in srgb, var(--ok, #157a4c) 45%, var(--line)); color: var(--ok, #157a4c); cursor: default; }
+.pay-calendar-day.is-auto:hover { transform: none; box-shadow: none; }
+.pay-calendar-day.is-extra, :root[data-theme="dark"] .pay-calendar-day.is-extra { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.pay-calendar-day.is-wait, :root[data-theme="dark"] .pay-calendar-day.is-wait { background: #fff3dc; border-color: #d08a1c; color: #8a5a00; }
+.pay-calendar-day.is-no { text-decoration: line-through; opacity: .6; }
+.pay-calendar-day.is-open { border-style: dashed; }
+.pay-calendar-day.is-special::after { content: '★'; position: absolute; top: 1px; inset-inline-end: 3px; color: #d08a1c; font-size: .66rem; }
+.pay-calendar-amount { color: #8a5a00; font-size: .6rem; font-weight: 700; }
+.pay-calendar[data-mode="special"] .pay-calendar-day { cursor: cell; }
+.pay-calendar[data-mode="special"] .pay-calendar-day:hover { border-color: #d08a1c; }
+.pay-calendar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 8px 0 0; color: var(--muted); font-size: .72rem; }
+.pay-calendar-legend i { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--line); border-radius: 4px; vertical-align: -2px; }
+.pay-calendar-legend i.is-auto { background: var(--ok-soft, #dff5ea); border-color: var(--ok, #157a4c); }
+.pay-calendar-legend i.is-extra { background: var(--brand-soft); border-color: var(--brand); }
+.pay-calendar-legend i.is-wait { background: #fff3dc; border-color: #d08a1c; }
+.pay-calendar-legend i.is-special { background: var(--surface); border-color: #d08a1c; }
+.special-quick input, .special-quick select { width: 100%; margin-bottom: 8px; }
+.special-quick .field-label { display: block; margin: 6px 0 3px; font-size: .82rem; font-weight: 600; }
+@media (max-width: 760px) { .pay-calendar-day { min-height: 36px; font-size: .78rem; } }
