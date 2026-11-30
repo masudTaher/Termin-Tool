@@ -413,3 +413,9 @@
   .doc-entry { grid-template-columns: 1fr; grid-template-areas: "head" "title" "body" "actions"; }
   .doc-main { overflow: visible; }
 }
+
+/* R115: Seitenleiste scrollt als Ganzes (statt nur die Tagesliste zu quetschen); Zeitstrahl bleibt lesbar */
+.doc-side { overflow-y: auto; padding-inline-end: 4px; scrollbar-width: thin; }
+.doc-days { overflow: visible; min-height: auto; padding-inline-end: 0; }
+.doc-side-day { margin-top: 8px; }
+.doc-today-tiles .doc-tile span { font-size: .64rem; }
