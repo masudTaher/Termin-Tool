@@ -31,7 +31,7 @@ jobs:
       - name: Prepare website files
         run: |
           mkdir _site
-          cp *.html *.css *.js *.json *.png _site/
+          cp -r *.html *.css *.js *.json *.png *.pdf lang vendor vorlagen fonts anleitung _site/
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:
