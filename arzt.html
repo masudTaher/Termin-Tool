@@ -42,6 +42,8 @@
                <button type="button" class="gate-count is-missing doc-count-button" id="docCountMissingBox" title="Termine von heute, zu denen noch kein Bericht da ist" hidden><b id="docCountMissing">0</b><span>Berichte fehlen heute</span></button>
             </div>
             <div class="gate-tools">
+               <!-- Telefonliste (R108): Rufnummern der Dolmetscher – antippen, anrufen -->
+               <button type="button" id="docPhonesOpen" class="gate-button doc-phones-open" title="Rufnummern der Dolmetscherinnen und Dolmetscher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5h3l1.6 4-2 1.4a12.5 12.5 0 0 0 5.9 5.9l1.4-2 4 1.6v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7 2 2 0 0 1 6.6 3.5z"/></svg><span>Telefonliste</span></button>
                <button type="button" id="docFeedbackOpen" class="gate-button doc-feedback-open" title="Der Einsatzleitung etwas melden – zu Berichten, Terminen oder Patienten">An die Einsatzleitung <b id="docFeedbackBadge" class="doc-feedback-badge" hidden>0</b></button>
                <button type="button" id="docFull" class="gate-button">Vollbild</button>
                <a id="docOffice" class="gate-button gate-button-quiet" href="index.html" hidden>Zur Einsatzleitung</a>
@@ -145,6 +147,26 @@
             <h3>Deine bisherigen Meldungen</h3>
             <ul id="docFeedbackList" class="doc-feedback-list"></ul>
          </section>
+      </dialog>
+
+      <!-- Telefonliste (R108): Dolmetscherinnen und Dolmetscher mit Handynummer, dazu Einsatzleitung und Sekretariat.
+           Ein Tipp auf den Namen klappt die Nummer auf – groß, mit „Anrufen“ (tel:) und „Nummer kopieren“. -->
+      <dialog id="docPhones" class="doc-record doc-phones" aria-labelledby="docPhonesTitle">
+         <header class="doc-record-head doc-phones-head">
+            <div><p class="gate-kicker">TELEFONLISTE</p><h2 id="docPhonesTitle">Dolmetscherinnen und Dolmetscher</h2><p id="docPhonesSub" class="doc-record-sub">Auf einen Namen tippen – dann auf „Anrufen“.</p></div>
+            <button type="button" id="docPhonesClose" class="gate-button">Schließen</button>
+         </header>
+         <div class="doc-phones-tools">
+            <label class="doc-search doc-phones-search"><span class="visually-hidden">Namen suchen</span><input id="docPhonesSearch" type="search" placeholder="Namen oder Nummer suchen …" autocomplete="off"></label>
+            <div class="doc-filters doc-phones-filters" role="group" aria-label="Anzeigen">
+               <button type="button" class="doc-chip is-active" data-phones="alle">Alle</button>
+               <button type="button" class="doc-chip" id="docPhonesChipToday" data-phones="heute" hidden>Heute im Einsatz</button>
+               <button type="button" class="doc-chip" data-phones="fest">Fest angestellt</button>
+               <button type="button" class="doc-chip" data-phones="temporär">Temporär</button>
+            </div>
+         </div>
+         <p id="docPhonesStatus" class="gate-banner" role="status" hidden></p>
+         <div id="docPhonesBody" class="doc-phones-body"></div>
       </dialog>
 
       <dialog id="docConfirm" class="gate-confirm">

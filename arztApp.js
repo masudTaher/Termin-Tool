@@ -39,6 +39,12 @@
     let known = null;
     let busy = false;
     const opened = new Set();
+    let phones = [];              // Telefonliste (R108): Dolmetscher, Einsatzleitung, Sekretariat – aus tt_phonebook
+    let phonesError = null;
+    let phonesLoaded = false;
+    let phonesFilter = 'alle';
+    let phonesSearch = '';
+    let phonesOpenId = '';        // welche Karte ist aufgeklappt
 
     const today = () => TerminCloud.todayIso();
     const canSee = account => Boolean(account?.active && ['arzt', 'pr', 'admin', 'sekretariat'].includes(account.role));
@@ -324,7 +330,10 @@
         const head = el('div', 'doc-entry-head');
         head.append(el('span', 'doc-kind', kindLabel(doc)), el('strong', 'doc-time', inRecord ? (doc.date ? german(doc.date) : `hochgeladen ${german(doc.created_at)}`) : withDay ? `${short(dayOf(doc))} · ${clock(doc.created_at)} Uhr` : `${clock(doc.created_at)} Uhr`));
         const title = el('div', 'doc-entry-title');
-        title.append(el('strong', '', clean(doc.title) || kindLabel(doc)), el('span', 'doc-from', fromLine(doc)));
+        const from = el('span', 'doc-from', fromLine(doc));
+        const call = doc.kind === REPORT ? callButton(doc.uploader_id) : null;       // R108: den Verfasser anrufen
+        if (call) { call.classList.add('is-inline'); from.append(' ', call); }
+        title.append(el('strong', '', clean(doc.title) || kindLabel(doc)), from);
         const body = el('div', 'doc-entry-body');
         // R88: Bericht für eine Begleitperson des Patienten (läuft unter dessen Aktennummer mit)
         if (clean(doc.companion_name)) body.append(el('p', 'doc-note doc-companion', `Für Begleitperson: ${clean(doc.companion_name)} – nicht für ${clean(doc.patient_name) || 'den Patienten'} selbst`));
@@ -386,6 +395,161 @@
         return item;
     }
 
+    // ---------- Telefonliste (R108) ----------
+    // Alle Dolmetscherinnen und Dolmetscher mit Handynummer (dazu Einsatzleitung und Sekretariat), alphabetisch, mit Suche.
+    // Ein Tipp auf den Namen klappt die Nummer groß auf – „Anrufen“ wählt (tel:), „Nummer kopieren“ für den PC.
+    // Beim Termin („Wer ist wo“) und beim Bericht steht ein kleiner Hörer neben dem Namen: derselbe Weg, direkt zur Person.
+    const PHONE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5h3l1.6 4-2 1.4a12.5 12.5 0 0 0 5.9 5.9l1.4-2 4 1.6v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7 2 2 0 0 1 6.6 3.5z"/></svg>';
+    const initialsOf = name => clean(name).split(/[\s,]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('de-DE') || '?';
+    // Wählbar auf Handy und Tablet: 0170 … → +49170…, 0049 … → +49 …
+    const telHref = phone => { let digits = String(phone || '').replace(/[^\d+]/g, ''); if (/^00/.test(digits)) digits = `+${digits.slice(2)}`; else if (/^0[1-9]/.test(digits)) digits = `+49${digits.slice(1)}`; return `tel:${digits}`; };
+    // Lesbar: eine Nummer ohne Trennzeichen bekommt Lücken (0170 123 456 7) – sonst bleibt sie, wie sie eingetragen wurde.
+    const groupDigits = digits => { if (digits.length <= 4) return digits; if (digits.length === 7) return `${digits.slice(0, 3)} ${digits.slice(3)}`; if (digits.length === 8) return `${digits.slice(0, 4)} ${digits.slice(4)}`; const parts = digits.match(/\d{1,3}/g) || [digits]; if (parts.length > 1 && parts[parts.length - 1].length < 2) parts[parts.length - 2] += parts.pop(); return parts.join(' '); };
+    const prettyPhone = phone => { const raw = clean(phone); if (/[\s/\-()]/.test(raw)) return raw; const match = raw.match(/^(\+49|0049|0)(1\d{2})(\d{4,})$/); return match ? `${match[1] === '0' ? '0' : '+49 '}${match[2]} ${groupDigits(match[3])}` : raw; };
+    const phoneOf = id => (id ? phones.find(person => person.id === id) || null : null);
+    const roleWord = person => (person.role === 'admin' ? 'Einsatzleitung' : person.role === 'sekretariat' ? 'Sekretariat' : person.employment === 'fest' ? 'fest angestellt' : 'temporär');
+    const TODAY_WORD = { unterwegs: 'jetzt unterwegs', geplant: 'heute im Einsatz', fertig: 'heute fertig', aus: '' };
+    // Was macht die Person heute? (nur PR und Büro sehen die Termine)
+    function todayStateOf(id) {
+        const rows = liveToday.filter(row => row.interpreter_id === id);
+        if (!rows.length) return null;
+        const keys = rows.map(row => jobState(row).key);
+        const key = keys.includes('unterwegs') ? 'unterwegs' : keys.includes('geplant') ? 'geplant' : keys.includes('fertig') ? 'fertig' : 'aus';
+        return { key, count: keys.filter(item => item !== 'aus').length };
+    }
+    async function loadPhones() {
+        if (!client || !profile) return;
+        const result = await client.rpc('tt_phonebook');
+        phonesLoaded = true;
+        phonesError = result.error || null;
+        phones = result.error ? [] : (result.data || []);
+    }
+    function phoneCard(person) {
+        const item = el('li', 'doc-phone');
+        item.dataset.id = person.id;
+        item.dataset.role = person.role;
+        item.dataset.phone = person.phone ? 'ja' : 'nein';
+        const open = phonesOpenId === person.id;
+        item.dataset.open = open ? 'ja' : 'nein';
+        const state = person.role === 'dolmetscher' ? todayStateOf(person.id) : null;
+        if (state) item.dataset.today = state.key;
+        const head = el('button', 'doc-phone-head');
+        head.type = 'button';
+        head.setAttribute('aria-expanded', open ? 'true' : 'false');
+        const avatar = el('span', 'doc-avatar', initialsOf(person.full_name));
+        avatar.setAttribute('aria-hidden', 'true');
+        const text = el('span', 'doc-phone-text');
+        text.append(el('strong', '', person.full_name || 'Ohne Namen'));
+        const tags = el('span', 'doc-phone-tags');
+        tags.append(el('span', 'doc-phone-tag', roleWord(person)));
+        if (state && TODAY_WORD[state.key]) tags.append(el('span', `doc-phone-tag is-today is-${state.key}`, state.count > 1 ? `${TODAY_WORD[state.key]} · ${state.count} Termine` : TODAY_WORD[state.key]));
+        if (!person.phone) tags.append(el('span', 'doc-phone-tag is-none', 'keine Nummer'));
+        text.append(tags);
+        const mark = el('span', 'doc-phone-mark');
+        mark.setAttribute('aria-hidden', 'true');
+        mark.innerHTML = PHONE_ICON;
+        head.append(avatar, text, mark);
+        head.addEventListener('click', () => {
+            phonesOpenId = open ? '' : person.id;
+            renderPhones();
+            if (!open) window.setTimeout(() => $('docPhonesBody').querySelector(`.doc-phone[data-id="${CSS.escape(person.id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 0);
+        });
+        item.append(head);
+        if (!open) return item;
+        const more = el('div', 'doc-phone-more');
+        if (person.phone) {
+            const number = el('a', 'doc-phone-number', prettyPhone(person.phone));
+            number.href = telHref(person.phone);
+            number.setAttribute('data-no-i18n', '');
+            const call = el('a', 'gate-button gate-button-main doc-phone-call');
+            call.href = telHref(person.phone);
+            call.innerHTML = `${PHONE_ICON}<span>Anrufen</span>`;
+            const copy = el('button', 'gate-button doc-phone-copy', 'Nummer kopieren');
+            copy.type = 'button';
+            copy.addEventListener('click', async () => {
+                try { await navigator.clipboard.writeText(clean(person.phone)); copy.textContent = 'Kopiert ✓'; } catch (error) { copy.textContent = 'Bitte die Nummer markieren und kopieren'; }
+                window.setTimeout(() => { copy.textContent = 'Nummer kopieren'; }, 2500);
+            });
+            const actions = el('div', 'doc-phone-actions');
+            actions.append(call, copy);
+            more.append(number, actions);
+        } else more.append(el('p', 'doc-phone-none', 'Für diese Person ist keine Handynummer hinterlegt. Die Einsatzleitung kann sie unter „Team“ eintragen.'));
+        item.append(more);
+        return item;
+    }
+    function renderPhones() {
+        const body = $('docPhonesBody');
+        const needle = fold(phonesSearch);
+        const digits = needle.replace(/\D/g, '');
+        const matches = person => !needle || fold(person.full_name).includes(needle) || (digits.length >= 3 && String(person.phone || '').replace(/\D/g, '').includes(digits));
+        const passes = person => phonesFilter === 'alle' || (phonesFilter === 'heute' ? Boolean(todayStateOf(person.id) && todayStateOf(person.id).key !== 'aus') : (person.employment || 'temporär') === phonesFilter);
+        const interpreters = phones.filter(person => person.role === 'dolmetscher' && matches(person) && passes(person));
+        const office = phones.filter(person => person.role !== 'dolmetscher' && person.phone && matches(person) && phonesFilter === 'alle');
+        $('docPhonesChipToday').hidden = !(canLive() && liveToday.some(row => jobState(row).key !== 'aus'));
+        const withNumber = phones.filter(person => person.role === 'dolmetscher' && person.phone).length;
+        $('docPhonesSub').textContent = phonesError || !phonesLoaded ? 'Auf einen Namen tippen – dann auf „Anrufen“.' : `${withNumber} ${withNumber === 1 ? 'Nummer' : 'Nummern'} · auf einen Namen tippen, dann auf „Anrufen“.`;
+        body.replaceChildren();
+        if (phonesError) {
+            banner(missing(phonesError) ? 'Die Telefonliste ist in der Datenbank noch nicht eingerichtet (Update 65 fehlt). Bitte der Einsatzleitung Bescheid sagen.' : `Die Telefonliste ließ sich nicht laden: ${TerminCloud.germanError(phonesError)}`, 'error', $('docPhonesStatus'));
+            return;
+        }
+        banner('', 'info', $('docPhonesStatus'));
+        if (!phonesLoaded) { body.append(el('p', 'doc-from doc-phones-wait', 'Die Liste wird geladen …')); return; }
+        if (office.length) {
+            const section = el('section', 'doc-phones-group is-office');
+            section.append(el('h3', 'doc-phones-letter', 'Einsatzleitung & Sekretariat'));
+            const list = el('ul', 'doc-phones-list');
+            office.forEach(person => list.append(phoneCard(person)));
+            section.append(list);
+            body.append(section);
+        }
+        if (!interpreters.length) {
+            body.append(el('p', 'gate-empty gate-empty-small', phones.some(person => person.role === 'dolmetscher') ? (phonesFilter === 'heute' ? 'Heute ist niemand im Einsatz.' : 'Niemand passt zu dieser Suche.') : 'Noch keine Dolmetscher mit Konto.'));
+            return;
+        }
+        // Alphabetisch, mit Buchstaben als Zwischenüberschrift (wie im Telefonbuch)
+        const groups = new Map();
+        interpreters.sort((left, right) => String(left.full_name).localeCompare(String(right.full_name), 'de'))
+            .forEach(person => { const first = (fold(person.full_name)[0] || '').toLocaleUpperCase('de-DE'); const key = /^[A-Z]$/.test(first) ? first : '…'; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(person); });
+        groups.forEach((people, letter) => {
+            const section = el('section', 'doc-phones-group');
+            section.append(el('h3', 'doc-phones-letter', letter));
+            const list = el('ul', 'doc-phones-list');
+            people.forEach(person => list.append(phoneCard(person)));
+            section.append(list);
+            body.append(section);
+        });
+    }
+    const setPhonesFilter = key => { phonesFilter = key; document.querySelectorAll('#docPhones [data-phones]').forEach(chip => chip.classList.toggle('is-active', chip.dataset.phones === key)); };
+    async function openPhones(focusId = '') {
+        const dialog = $('docPhones');
+        phonesSearch = ''; $('docPhonesSearch').value = '';
+        setPhonesFilter('alle');
+        phonesOpenId = focusId || '';
+        if (!dialog.open) dialog.showModal();
+        renderPhones();
+        const fresh = loadPhones().then(() => { if (dialog.open) renderPhones(); });
+        if (!phonesLoaded || (focusId && !phoneOf(focusId))) await fresh;
+        if (focusId) window.setTimeout(() => $('docPhonesBody').querySelector(`.doc-phone[data-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'center' }), 60);
+        else if (!window.matchMedia?.('(pointer: coarse)').matches) $('docPhonesSearch').focus();
+    }
+    // Kleiner Hörer neben einem Namen – öffnet die Telefonliste bei genau dieser Person
+    function callButton(id) {
+        const person = phoneOf(id);
+        if (!person?.phone) return null;
+        const button = el('button', 'gate-button doc-call');
+        button.type = 'button';
+        button.title = `Anrufen: ${person.full_name} · ${prettyPhone(person.phone)}`;
+        button.setAttribute('aria-label', `${person.full_name} anrufen`);
+        button.innerHTML = PHONE_ICON;
+        button.addEventListener('click', event => { event.stopPropagation(); openPhones(person.id); });
+        return button;
+    }
+    $('docPhonesOpen').addEventListener('click', () => openPhones());
+    $('docPhonesClose').addEventListener('click', () => $('docPhones').close());
+    $('docPhonesSearch').addEventListener('input', () => { phonesSearch = $('docPhonesSearch').value; renderPhones(); });
+    document.querySelectorAll('#docPhones [data-phones]').forEach(chip => chip.addEventListener('click', () => { setPhonesFilter(chip.dataset.phones); renderPhones(); }));
+
     // ---------- Wer ist wo (Update 51): Termine des Tages, knapp ----------
     const jobTitle = row => ['Termin', row.time ? `${row.time} Uhr` : '', clean(row.doctor)].filter(Boolean).join(' · ');
     // Stand eines Termins: aus | fertig | unterwegs | geplant
@@ -438,6 +602,8 @@
         if (state.detail) pill.title = state.detail;
         whoText.append(pill);
         who.append(avatar, whoText);
+        const call = callButton(row.interpreter_id);          // R108: direkt anrufen
+        if (call) who.append(call);
         const where = el('div', 'live-where');
         where.append(el('span', 'live-label', 'Arzt / Praxis'), el('strong', '', clean(row.doctor) || 'Ohne Angabe'), el('span', 'live-sub', clean(row.city)));
         const patient = el('div', 'live-patient');
@@ -624,12 +790,17 @@
         try {
             const from = windowStart();
             const base = () => client.from('tt_documents').select('*').is('replaced_by', null).neq('status', 'archiv').order('created_at', { ascending: false });
-            const [docsResult, marksResult, questionResult, feedbackResult] = await Promise.all([
+            const [docsResult, marksResult, questionResult, feedbackResult, phonesResult] = await Promise.all([
                 base().gte('created_at', from.toISOString()).limit(800),
                 client.from('tt_doctor_marks').select('*').eq('action', 'gelesen').gte('at', from.toISOString()).limit(2000),
                 client.from('tt_doctor_questions').select('*').order('created_at', { ascending: false }).limit(400),
-                client.from('tt_doctor_feedback').select('*').order('created_at', { ascending: false }).limit(60)
+                client.from('tt_doctor_feedback').select('*').order('created_at', { ascending: false }).limit(60),
+                client.rpc('tt_phonebook')                                               // R108: Telefonliste
             ]);
+            phonesLoaded = true;
+            phonesError = phonesResult.error || null;
+            phones = phonesResult.error ? [] : (phonesResult.data || []);
+            if ($('docPhones').open) renderPhones();
             feedbackReady = !feedbackResult.error;
             feedback = feedbackReady ? (feedbackResult.data || []) : [];
             if (!$('docFeedback').open) renderFeedbackList();
@@ -785,6 +956,6 @@
         if (!$('docRecord').open && !$('docAsk').open) load();
     }, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-    window.ArztApp = { state: () => ({ day, mode, view, docs: currentDocs(), all, marks, questions, live, liveToday, profile }), load };
+    window.ArztApp = { state: () => ({ day, mode, view, docs: currentDocs(), all, marks, questions, live, liveToday, phones, profile }), load, openPhones };
     start();
 })();

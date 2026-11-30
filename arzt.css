@@ -230,3 +230,62 @@
 .doc-reply-pill[data-status="arbeit"] { background: #e3edf8; color: #1e4a7a; }
 .doc-reply-pill[data-status="kommt"] { background: #fff6dd; color: var(--warn); }
 .live-reply { margin: 0; }
+
+/* Telefonliste (R108): Rufnummern der Dolmetscher – antippen, anrufen */
+.doc-phones-open { display: inline-flex; align-items: center; gap: 8px; border-color: #9fd0a8; background: #e9f7ee; color: #0f6b3c; }
+.doc-phones-open svg, .doc-call svg, .doc-phone-mark svg, .doc-phone-call svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
+.doc-phones-open:hover { border-color: var(--go); }
+.doc-phones { width: min(1040px, calc(100% - 32px)); }
+.doc-phones-head { position: sticky; top: 0; z-index: 2; }
+.doc-phones-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 24px 4px; }
+.doc-phones-search { margin-inline-start: 0; flex: 1 1 280px; }
+.doc-phones-search input { width: 100%; min-height: 50px; font-size: 1.1rem; }
+.doc-phones-filters { padding: 0; }
+.doc-phones .gate-banner { margin: 10px 24px 0; }
+.doc-phones-body { padding: 6px 24px 26px; }
+.doc-phones-wait { padding: 20px 0; text-align: center; }
+.doc-phones-group { margin-top: 14px; }
+.doc-phones-letter { position: sticky; top: 0; margin: 0 0 8px; padding: 6px 2px; color: var(--glow); font-size: 1.05rem; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; background: linear-gradient(var(--bg) 70%, transparent); }
+.doc-phones-group.is-office .doc-phones-letter { color: #0f6b3c; }
+.doc-phones-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.doc-phone { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 6px 20px rgba(12, 27, 46, .06); overflow: hidden; transition: box-shadow .2s, border-color .2s; }
+.doc-phone:hover { border-color: #9cc3e6; }
+.doc-phone[data-open="ja"] { grid-column: 1 / -1; border-color: var(--go); box-shadow: 0 12px 32px rgba(15, 138, 77, .18); }
+.doc-phone-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.doc-phone-head:focus-visible { outline: 3px solid var(--glow); outline-offset: -3px; }
+.doc-phone .doc-avatar { width: 50px; height: 50px; font-size: 1.1rem; background: #4a76a8; }
+.doc-phone[data-today="unterwegs"] .doc-avatar { background: var(--glow); }
+.doc-phone[data-today="fertig"] .doc-avatar { background: var(--go); }
+.doc-phone[data-role="admin"] .doc-avatar, .doc-phone[data-role="sekretariat"] .doc-avatar { background: #0f6b3c; }
+.doc-phone-text { display: grid; gap: 4px; min-width: 0; }
+.doc-phone-text strong { font-size: clamp(1.1rem, 1.3vw, 1.35rem); line-height: 1.15; overflow-wrap: anywhere; }
+.doc-phone-tags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.doc-phone-tag { padding: 2px 9px; border-radius: 999px; background: #eef3f8; color: var(--soft); font-size: .78rem; font-weight: 750; }
+.doc-phone-tag.is-today { background: #e3edf8; color: #1e4a7a; }
+.doc-phone-tag.is-today.is-unterwegs { background: var(--glow); color: #fff; }
+.doc-phone-tag.is-today.is-fertig { background: #e6f5ec; color: #0f6b3c; }
+.doc-phone-tag.is-none { background: #fff1d6; color: #7a4b00; }
+.doc-phone-mark { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: #e9f7ee; color: #0f6b3c; transition: transform .2s, background .2s; }
+.doc-phone[data-open="ja"] .doc-phone-mark { background: var(--go); color: #fff; transform: rotate(-12deg) scale(1.08); }
+.doc-phone[data-phone="nein"] .doc-phone-mark { background: #eef1f5; color: #8a97a8; }
+.doc-phone[data-phone="nein"][data-open="ja"] .doc-phone-mark { background: #c9d2dd; color: #fff; transform: none; }
+.doc-phone-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 6px 18px 18px 78px; animation: phone-open .22s ease-out; }
+@keyframes phone-open { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.doc-phone-number { color: var(--ink); font-size: clamp(1.6rem, 2.6vw, 2.4rem); font-weight: 850; font-variant-numeric: tabular-nums; letter-spacing: .02em; text-decoration: none; }
+.doc-phone-number:hover { color: var(--go); }
+.doc-phone-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.doc-phone-call { display: inline-flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 26px; font-size: 1.1rem; text-decoration: none; box-shadow: 0 8px 20px rgba(15, 138, 77, .28); }
+.doc-phone-call svg { width: 22px; height: 22px; }
+.doc-phone-copy { min-height: 56px; }
+.doc-phone-none { margin: 0; color: var(--soft); font-weight: 650; }
+/* Hörer neben dem Namen beim Termin und beim Bericht */
+.doc-call { display: inline-grid; width: 44px; height: 44px; min-height: 0; padding: 0; place-items: center; border-radius: 50%; border-color: #9fd0a8; background: #e9f7ee; color: #0f6b3c; }
+.doc-call:hover { background: var(--go); border-color: var(--go); color: #fff; }
+.doc-call.is-inline { width: 34px; height: 34px; vertical-align: middle; margin-inline-start: 4px; }
+.doc-call.is-inline svg { width: 17px; height: 17px; }
+@media (max-width: 700px) {
+  .doc-phones-list { grid-template-columns: 1fr; }
+  .doc-phone-more { padding-inline-start: 14px; }
+  .doc-phone-call, .doc-phone-copy { flex: 1 1 auto; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .doc-phone-more { animation: none; } .doc-phone-mark { transition: none; } }
