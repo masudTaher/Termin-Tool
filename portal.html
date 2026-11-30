@@ -632,15 +632,6 @@
                      <label for="reportManualNr">Patientennummer <span class="optional-label">falls bekannt</span><input id="reportManualNr" type="text" maxlength="40" autocomplete="off" inputmode="numeric" placeholder="z. B. 12345"></label>
                      <label for="reportManualDoctor">Arzt / Praxis / Klinik<input id="reportManualDoctor" type="text" maxlength="120" autocomplete="off" placeholder="z. B. Uniklinik Bonn, Notaufnahme"></label>
                      <label for="reportManualDate">Datum des Termins<input id="reportManualDate" type="date" required></label>
-                     <fieldset class="report-emergency" id="reportEmergencyBox">
-                        <legend>Notfall melden</legend>
-                        <label class="check-row"><input id="reportEmergency" type="checkbox"><span><b>Das war ein Notfall</b><small>nicht geplant – die ganze Zeit zählt als Einsatz / Überstunden</small></span></label>
-                        <div class="report-next-row" id="reportEmergencyTimes" hidden>
-                           <label for="reportEmergencyFrom">Von<input id="reportEmergencyFrom" type="time"></label>
-                           <label for="reportEmergencyTo">Bis<input id="reportEmergencyTo" type="time"></label>
-                        </div>
-                        <p class="field-hint" id="reportEmergencyHint" hidden>Die Einsatzleitung bekommt den Notfall mit den Uhrzeiten als Überstunden bzw. Arbeitstag gemeldet.</p>
-                     </fieldset>
                      <button type="submit" class="button-primary big-button">Weiter zum Bericht</button>
                   </form>
                </div>
@@ -663,6 +654,15 @@
                         <label for="reportNextDate">Datum<input id="reportNextDate" type="date"></label>
                         <label for="reportNextTime">Uhrzeit<input id="reportNextTime" type="time"></label>
                      </div>
+                  </fieldset>
+                  <fieldset class="report-emergency" id="reportEmergencyBox">
+                     <legend>Notfall melden</legend>
+                     <label class="check-row"><input id="reportEmergency" type="checkbox"><span><b>Das war ein Notfall</b><small>nicht geplant – die ganze Zeit zählt als Einsatz / Überstunden; die Ärzte sehen ihn unter „Notfälle“</small></span></label>
+                     <div class="report-next-row" id="reportEmergencyTimes" hidden>
+                        <label for="reportEmergencyFrom">Von<input id="reportEmergencyFrom" type="time"></label>
+                        <label for="reportEmergencyTo">Bis<input id="reportEmergencyTo" type="time"></label>
+                     </div>
+                     <p class="field-hint" id="reportEmergencyHint" hidden>Die Einsatzleitung bekommt den Notfall mit den Uhrzeiten als Überstunden bzw. Arbeitstag gemeldet.</p>
                   </fieldset>
                   <p id="reportSign" class="report-sign"></p>
                   <p id="reportState" class="field-hint"></p>

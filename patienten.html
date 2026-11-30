@@ -136,6 +136,15 @@
             <textarea id="docEditBody" rows="8" maxlength="6000" hidden></textarea>
             <label for="docEditCompanion" id="docEditCompanionLabel" hidden>Bericht für Begleitperson <span class="optional-label">leer = Patient selbst</span></label>
             <input id="docEditCompanion" type="text" maxlength="80" autocomplete="off" placeholder="Name der Begleitperson" hidden>
+            <!-- R113: Notfall-Vermerk – auch das Büro kann einen Termin als Notfall kennzeichnen (mit Uhrzeiten) -->
+            <fieldset class="report-emergency" id="docEditEmergencyBox" hidden>
+               <legend>Notfall</legend>
+               <label class="check-row"><input id="docEditEmergency" type="checkbox"><span><b>Dieser Termin war ein Notfall</b><small>erscheint bei den Ärzten unter „Notfälle“ und in der Akte rot</small></span></label>
+               <div class="report-next-row" id="docEditEmergencyTimes" hidden>
+                  <label class="time-box" for="docEditEmergencyFrom"><span>Von</span><input id="docEditEmergencyFrom" type="time"></label>
+                  <label class="time-box" for="docEditEmergencyTo"><span>Bis</span><input id="docEditEmergencyTo" type="time"></label>
+               </div>
+            </fieldset>
             <label for="docEditNote">Hinweis <span class="optional-label">optional</span></label>
             <input id="docEditNote" type="text" maxlength="300" autocomplete="off">
             <label for="docEditStatus">Stand</label>

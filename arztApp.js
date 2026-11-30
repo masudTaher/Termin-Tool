@@ -32,6 +32,8 @@
     let archiveFrom = null;       // bis zu welchem Datum zurück das Archiv geladen ist
     let archiveDone = false;      // nichts Älteres mehr
     let patient = null;           // { key, nr, name, birth, docs, filter } – die Akte aus der Suche
+    let emergencies = [];         // R113: alle Notfall-Berichte (vom Server, alle Jahre)
+    let emergenciesLoaded = false;
     let view = 'docs';            // 'docs' = Unterlagen, 'live' = Wer ist wo (PR und Büro)
     let live = [];                // Termine des gewählten Tages (tt_pr_live)
     let liveToday = [];           // Termine von heute (für die Zähler oben)
@@ -349,7 +351,7 @@
         const body = el('div', 'doc-entry-body');
         // R88: Bericht für eine Begleitperson des Patienten (läuft unter dessen Aktennummer mit)
         if (clean(doc.companion_name)) body.append(el('p', 'doc-note doc-companion', `Für Begleitperson: ${clean(doc.companion_name)} – nicht für ${clean(doc.patient_name) || 'den Patienten'} selbst`));
-        if (doc.emergency) body.append(el('p', 'doc-note doc-emergency', `Notfall · ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr · Termin ohne Auftrag`));   // R112
+        if (doc.emergency) body.append(el('p', 'doc-note doc-emergency', `Notfall · ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr${doc.assignment_id ? '' : ' · Termin ohne Auftrag'}`));   // R112
         const text = clean(doc.body) ? String(doc.body).trim() : '';
         if (text) {
             const paragraph = el('p', 'doc-text', text);
@@ -687,6 +689,11 @@
         $('docCountAsk').hidden = !askOpen;
         $('docCountAskText').textContent = askOpen ? `${askOpen} ${askOpen === 1 ? 'wartet' : 'warten'} auf Antwort` : askAll ? `${askAll} gestellt · alle beantwortet` : 'noch keine gestellt';
         $('docCountAskBox').classList.toggle('is-active', mode === 'ask');
+        const emergencyCount = emergencyDocs().length;
+        $('docEmergencyCount').textContent = String(emergencyCount);
+        $('docEmergencyCount').hidden = !emergencyCount;
+        $('docEmergencyText').textContent = emergencyCount ? `${emergencyCount} ${emergencyCount === 1 ? 'Einsatz' : 'Einsätze'} · von Dolmetschern oder Büro gemeldet` : 'gemeldete Notfall-Einsätze';
+        $('docEmergencyBox').classList.toggle('is-active', mode === 'notfall');
         const todays = all.filter(doc => dayOf(doc) === today());
         $('docCountReports').textContent = String(todays.filter(doc => group(doc) === 'dolmetscher').length);
         $('docCountMedical').textContent = String(todays.filter(doc => group(doc) === 'arzt').length);
@@ -714,7 +721,20 @@
         $('docWho').textContent = [profile.full_name || profile.email || '', profile.role === 'pr' ? 'PR' : profile.role === 'arzt' ? 'Arzt / Praxisteam' : isStaff() ? 'Einsatzleitung' : ''].filter(Boolean).join(' · ');
     }
 
+    // R113: Notfälle – vom Server (alle Jahre) plus was im Fenster schon da ist
+    const emergencyDocs = () => { const seen = new Set(); return [...emergencies, ...allDocs().filter(doc => doc.emergency)].filter(doc => { if (seen.has(doc.id)) return false; seen.add(doc.id); return true; }); };
+    async function loadEmergencies() {
+        if (!client) return;
+        const { data, error } = await client.from('tt_documents').select('*').eq('emergency', true).is('replaced_by', null).order('date', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(500);
+        if (error) { if (!missing(error) && !/emergency/i.test(error.message || '')) banner(TerminCloud.germanError(error), 'error'); emergenciesLoaded = true; return; }
+        emergencies = data || [];
+        emergenciesLoaded = true;
+        const ids = emergencies.map(doc => doc.id).filter(id => !marks.some(mark => mark.document_id === id));
+        if (ids.length) { const markResult = await client.from('tt_doctor_marks').select('*').eq('action', 'gelesen').in('document_id', ids.slice(0, 300)); if (!markResult.error) marks = [...marks, ...(markResult.data || []).filter(mark => !marks.some(other => other.id === mark.id))]; }
+        if (mode === 'notfall') render();
+    }
     function currentDocs() {
+        if (mode === 'notfall') return emergencyDocs();
         if (mode === 'all') return allDocs();
         if (mode === 'ask') { const ids = new Set(questions.filter(item => item.doctor_id === profile.id || isStaff()).map(item => item.document_id)); return [...all, ...archive, ...extra].filter(doc => ids.has(doc.id)); }
         return (inWindow(day) ? all : [...archive, ...extra]).filter(doc => dayOf(doc) === day);
@@ -773,29 +793,29 @@
         const list = $('docList');
         const needle = fold(search);
         const visible = docs.filter(doc => matchesFilter(doc, filter) && (!needle || fold(`${doc.patient_name} ${doc.patient_nr} ${doc.title} ${doc.doctor} ${doc.uploader_name} ${doc.body || ''}`).includes(needle)));
-        $('docListTitle').textContent = mode === 'all' ? 'Alle Tage · Archiv' : mode === 'ask' ? 'Meine Fragen an die Dolmetscher' : isToday ? 'Heute' : dayLong(day);
+        $('docListTitle').textContent = mode === 'notfall' ? 'Notfälle' : mode === 'all' ? 'Alle Tage · Archiv' : mode === 'ask' ? 'Meine Fragen an die Dolmetscher' : isToday ? 'Heute' : dayLong(day);
         const kindsText = list_ => ['dolmetscher', 'arzt', 'rezept', 'rest'].map(kind => { const n = list_.filter(doc => group(doc) === kind).length; return n ? `${n} ${GROUP_WORD[kind]}${n > 1 && kind === 'dolmetscher' ? 'e' : ''}` : ''; }).filter(Boolean).join(' · ');
-        $('docListSub').textContent = mode === 'all' ? `${docs.length} ${docs.length === 1 ? 'Unterlage' : 'Unterlagen'} · ${kindsText(docs)}${archiveDone ? '' : ' · unten lassen sich ältere Tage nachladen'}` : mode === 'ask'
+        $('docListSub').textContent = mode === 'notfall' ? (emergenciesLoaded ? `${docs.length} ${docs.length === 1 ? 'Notfall-Einsatz' : 'Notfall-Einsätze'} – gemeldet von den Dolmetschern oder vom Büro, mit Bericht und Uhrzeiten` : 'Notfälle werden geladen …') : mode === 'all' ? `${docs.length} ${docs.length === 1 ? 'Unterlage' : 'Unterlagen'} · ${kindsText(docs)}${archiveDone ? '' : ' · unten lassen sich ältere Tage nachladen'}` : mode === 'ask'
             ? `${questions.filter(item => !item.answered_at).length} offen · ${questions.filter(item => item.answered_at).length} beantwortet`
             : docs.length ? `${docs.length} ${docs.length === 1 ? 'Unterlage' : 'Unterlagen'} · ${kindsText(docs)}` : '';
         $('docEmpty').hidden = visible.length > 0;
-        $('docEmpty').textContent = mode === 'all' ? 'Dazu gibt es im Archiv nichts.' : mode === 'ask' ? 'Du hast noch keine Frage gestellt.' : docs.length ? 'Dazu gibt es an diesem Tag nichts.' : isToday ? 'Heute ist noch nichts hereingekommen.' : `Am ${dayLong(day)} ist nichts hereingekommen.`;
+        $('docEmpty').textContent = mode === 'notfall' ? (emergenciesLoaded ? 'Es ist kein Notfall gemeldet.' : 'Wird geladen …') : mode === 'all' ? 'Dazu gibt es im Archiv nichts.' : mode === 'ask' ? 'Du hast noch keine Frage gestellt.' : docs.length ? 'Dazu gibt es an diesem Tag nichts.' : isToday ? 'Heute ist noch nichts hereingekommen.' : `Am ${dayLong(day)} ist nichts hereingekommen.`;
         if (mode === 'ask') {
             const jobQuestions = questions.filter(item => !item.document_id && item.assignment_id && (item.doctor_id === profile.id || isStaff()));
             $('docJobQuestions').hidden = !jobQuestions.length;
             $('docJobQuestionList').replaceChildren(...jobQuestions.map(item => { const entry = el('li'); entry.append(questionCards([item], { withAbout: true })); return entry; }));
             if (jobQuestions.length && !visible.length) { $('docEmpty').hidden = true; }
         }
-        if (mode === 'all') {
-            // Archiv: nach Tagen, darin nach Patient – das Neueste oben, Tagesüberschriften bleiben beim Scrollen stehen.
+        if (mode === 'all' || mode === 'notfall') {
+            // Archiv und Notfälle: nach Tagen, darin nach Patient – das Neueste oben, Tagesüberschriften bleiben beim Scrollen stehen.
             const days = new Map();
-            visible.forEach(doc => { const key = dayOf(doc); if (!days.has(key)) days.set(key, []); days.get(key).push(doc); });
+            visible.forEach(doc => { const key = mode === 'notfall' ? (clean(doc.date) || dayOf(doc)) : dayOf(doc); if (!days.has(key)) days.set(key, []); days.get(key).push(doc); });
             list.replaceChildren(...[...days.entries()].sort((left, right) => right[0].localeCompare(left[0])).flatMap(([key, items]) => {
                 const headRow = el('li', 'doc-day-head');
                 headRow.append(el('strong', '', key === today() ? 'Heute' : dayLong(key)), el('span', '', `${items.length} ${items.length === 1 ? 'Unterlage' : 'Unterlagen'} · ${kindsText(items)}`));
                 return [headRow, ...byPatient(items).map(group_ => patientCard(group_))];
             }));
-            $('docMoreRow').hidden = false;
+            $('docMoreRow').hidden = mode !== 'all';
             $('docMore').hidden = archiveDone;
             $('docMoreInfo').textContent = archiveDone ? 'Das ganze Archiv ist geladen.' : `Geladen bis ${german(archiveFrom || windowStart().toISOString().slice(0, 10))}.`;
         } else {
@@ -977,6 +997,7 @@
             phonesError = phonesResult.error || null;
             phones = phonesResult.error ? [] : (phonesResult.data || []);
             if ($('docPhones').open) renderPhones();
+            if (!emergenciesLoaded) loadEmergencies();           // R113: Zähler „Notfälle“ – alle Jahre
             feedbackReady = !feedbackResult.error;
             feedback = feedbackReady ? (feedbackResult.data || []) : [];
             if (!$('docFeedback').open) renderFeedbackList();
@@ -1087,6 +1108,7 @@
     $('docDay').addEventListener('change', () => { day = $('docDay').value || today(); mode = 'day'; patient = null; known = null; load(); });
     $('docOpenAll').addEventListener('click', () => { mode = mode === 'all' ? 'day' : 'all'; patient = null; render(); if (mode === 'all' && !archive.length && !archiveDone) loadOlder($('docMore')); });
     $('docCountAskBox').addEventListener('click', () => { mode = mode === 'ask' ? 'day' : 'ask'; patient = null; render(); });
+    $('docEmergencyBox').addEventListener('click', () => { mode = mode === 'notfall' ? 'day' : 'notfall'; patient = null; render(); if (mode === 'notfall') loadEmergencies(); });
     document.querySelectorAll('[data-today-filter]').forEach(tile => tile.addEventListener('click', () => { const key = tile.dataset.todayFilter; view = 'docs'; mode = 'day'; patient = null; if (day !== today()) { day = today(); $('docDay').value = day; known = null; } setFilter(filter === key && day === today() ? 'alle' : key); render(); }));
     // Wer ist wo (PR und Büro)
     const setLiveFilter = key => { liveFilter = key; document.querySelectorAll('#liveFilters .doc-chip').forEach(chip => chip.classList.toggle('is-active', chip.dataset.live === key)); };

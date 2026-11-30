@@ -413,7 +413,7 @@
             doc.pages ? plural(doc.pages, 'Seite', 'Seiten') : ''
         ].filter(Boolean).join(' · ')));
         if (clean(doc.companion_name)) meta.append(el('span', 'doc-companion', `Für Begleitperson: ${clean(doc.companion_name)} – nicht für ${clean(doc.patient_name) || 'den Patienten'} selbst`));
-        if (doc.emergency) meta.append(el('span', 'doc-emergency', `Notfall · ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr · Termin ohne Auftrag, zählt komplett`));   // R112
+        if (doc.emergency) meta.append(el('span', 'doc-emergency', `Notfall · ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr · ganzer Einsatz zählt`));   // R112
         if (isReport(doc) && clean(doc.body)) meta.append(el('span', 'doc-note', excerpt(doc.body, 200)));
         if (clean(doc.note)) meta.append(el('span', 'doc-note', clean(doc.note).startsWith('Nächster Termin: ') ? clean(doc.note) : `Hinweis: ${clean(doc.note)}`));
         const warnings = (Array.isArray(doc.warnings) ? doc.warnings : []).map(clean).filter(Boolean);
@@ -1319,10 +1319,18 @@
         ['docEditBody', 'docEditBodyLabel', 'docEditCompanion', 'docEditCompanionLabel'].forEach(id => { const node = $(id); if (node) node.hidden = !editableReport; });
         if ($('docEditBody')) $('docEditBody').value = editableReport ? String(doc.body || '') : '';
         if ($('docEditCompanion')) $('docEditCompanion').value = editableReport ? clean(doc.companion_name) : '';
+        // R113: Notfall – bei jedem Dolmetscherbericht (auch vom Büro nachträglich)
+        if ($('docEditEmergencyBox')) {
+            $('docEditEmergencyBox').hidden = !isReport(doc);
+            $('docEditEmergency').checked = Boolean(doc.emergency);
+            $('docEditEmergencyFrom').value = doc.emergency_from || ''; $('docEditEmergencyTo').value = doc.emergency_to || '';
+            $('docEditEmergencyTimes').hidden = !doc.emergency;
+        }
         $('docEditStatus').value = DOC_STATUS[doc.status] ? doc.status : 'neu';
         dialogStatus('docEditStatusLine', '');
         $('docEditDialog').showModal();
     }
+    $('docEditEmergency')?.addEventListener('change', () => { $('docEditEmergencyTimes').hidden = !$('docEditEmergency').checked; });   // R113
     $('docEditCancel').addEventListener('click', () => $('docEditDialog').close());
     $('docEditForm').addEventListener('submit', async event => {
         event.preventDefault();
@@ -1340,6 +1348,12 @@
             const companion = clean($('docEditCompanion').value).replace(/\s+/g, ' ');
             if (companion !== clean(doc.companion_name)) changes.companion_name = companion;
         }
+        if (isReport(doc) && $('docEditEmergency')) {
+            const emergency = $('docEditEmergency').checked;
+            const from = emergency ? $('docEditEmergencyFrom').value : '', to = emergency ? $('docEditEmergencyTo').value : '';
+            if (emergency && from && to && to <= from) { dialogStatus('docEditStatusLine', 'Beim Notfall muss das Ende nach dem Beginn liegen.', 'error'); return; }
+            if (emergency !== Boolean(doc.emergency) || from !== (doc.emergency_from || '') || to !== (doc.emergency_to || '')) Object.assign(changes, { emergency, emergency_from: from, emergency_to: to });
+        }
         if (!fullText) {
             // Überschrift: leer oder unverändert die selbst entstandene → sie folgt der neuen Art, dem Arzt und der Fachrichtung.
             const typed = clean($('docEditHeading').value);
@@ -1354,6 +1368,7 @@
         $('docEditSave').disabled = true;
         let { data, error } = await client.from('tt_documents').update(changes).eq('id', doc.id).select();
         // Ohne Update 55/25 kennt die Datenbank companion_name bzw. edited_at noch nicht – dann ohne diese Felder speichern.
+        if (error && /emergency/i.test(error.message || '')) { const { emergency, emergency_from, emergency_to, ...rest } = changes; ({ data, error } = await client.from('tt_documents').update(rest).eq('id', doc.id).select()); }   // ohne Update 67
         if (error && /companion_name|edited_at/i.test(error.message || '')) { const { companion_name, edited_at, ...rest } = changes; ({ data, error } = await client.from('tt_documents').update(rest).eq('id', doc.id).select()); }
         $('docEditSave').disabled = false;
         if (error || !data?.length) { dialogStatus('docEditStatusLine', error ? TerminCloud.germanError(error) : 'Die Unterlage gibt es nicht mehr.', 'error'); return; }
@@ -1373,7 +1388,7 @@
     const reportRows = doc => forAppointment(doc) ? [
         // R88: Bericht für eine Begleitperson – sie läuft unter der Aktennummer des Hauptpatienten mit.
         ...(clean(doc.companion_name) ? [['Bericht für', `Begleitperson: ${clean(doc.companion_name)}`]] : []),
-        ...(doc.emergency ? [['Notfall', `${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr – Termin ohne Auftrag, zählt komplett`]] : []),
+        ...(doc.emergency ? [['Notfall', `${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr – ganzer Einsatz zählt`]] : []),
         [clean(doc.companion_name) ? 'Hauptpatient/in' : 'Patient/in', clean(doc.patient_name)],
         ['Patientennummer', clean(doc.patient_nr)],
         ['Geburtsdatum', clean(doc.patient_birth)],

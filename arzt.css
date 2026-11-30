@@ -375,3 +375,15 @@
 .doc-tab { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: transparent; color: var(--soft); font: inherit; font-size: .98rem; font-weight: 800; cursor: pointer; }
 .doc-tab.is-active { background: var(--panel); color: var(--ink); box-shadow: 0 4px 14px rgba(12, 27, 46, .12); }
 .doc-tab-count { display: inline-grid; min-width: 24px; height: 24px; padding: 0 7px; place-items: center; border-radius: 999px; background: var(--glow); color: #fff; font-size: .82rem; }
+/* R113: Notfälle */
+.doc-emergency-all .doc-all-icon { background: #fde4e4; color: #9b1c1c; }
+.doc-emergency-all .doc-all-count { background: #c62828; }
+.doc-emergency-all.is-active { border-color: #c62828; background: #fff5f3; box-shadow: inset 4px 0 0 #c62828; }
+.doc-entry:has(.doc-emergency) { box-shadow: inset 6px 0 0 #c62828; }
+@media (max-width: 1100px) {
+  body { overflow: auto; }
+  .doc-app { height: auto; min-height: 100%; grid-template-rows: auto auto auto; }
+  .doc-body { min-height: auto; }
+  .doc-side { overflow: visible; }
+  .doc-side-day { margin-top: 6px; }
+}

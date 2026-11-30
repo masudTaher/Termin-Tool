@@ -989,7 +989,7 @@ window.PortalDocs = (function () {
     const draftKey = () => `portal.reportDraft.${core.profile()?.id || ''}.${reportSource?.assignmentId || ''}`;
     const readDraft = () => { try { return JSON.parse(localStorage.getItem(draftKey()) || 'null'); } catch (error) { return null; } };
     const writeDraft = () => {
-        const value = { body: $('reportBody').value, nextDate: $('reportNextDate').value, nextTime: $('reportNextTime').value, forValue: reportFor, companionName: $('reportCompanionName').value };
+        const value = { body: $('reportBody').value, nextDate: $('reportNextDate').value, nextTime: $('reportNextTime').value, forValue: reportFor, companionName: $('reportCompanionName').value, emergency: $('reportEmergency').checked, emergencyFrom: $('reportEmergencyFrom').value, emergencyTo: $('reportEmergencyTo').value };
         try { if (value.body || value.nextDate || value.nextTime) localStorage.setItem(draftKey(), JSON.stringify(value)); else localStorage.removeItem(draftKey()); } catch (error) { /* Entwurf gilt dann nur bis zum Schließen. */ }
     };
 
@@ -1038,7 +1038,8 @@ window.PortalDocs = (function () {
         const facts = [...(companion ? [['Bericht für', `Begleitperson: ${companion}`]] : []),
             [companion ? 'Hauptpatient/in' : 'Patient/in', source.patientName], ['Patientennummer', source.patientNr], ['Arzt / Praxis', source.doctor],
             ['Termin', [dayText(source.date), source.time ? `${source.time} Uhr` : ''].filter(Boolean).join(' · ')],
-            ...(source.emergency ? [['Notfall', `${source.emergencyFrom}–${source.emergencyTo} Uhr – zählt komplett als Einsatz`]] : source.manual ? [['Hinweis', 'Termin ohne Auftrag in der App – selbst eingetragen']] : []),
+            ...($('reportEmergency')?.checked ? [['Notfall', `${$('reportEmergencyFrom').value || '?'}–${$('reportEmergencyTo').value || '?'} Uhr – zählt komplett als Einsatz`]] : []),
+            ...(source.manual ? [['Hinweis', 'Termin ohne Auftrag in der App – selbst eingetragen']] : []),
             ['Bericht vom', dayText(today())]];
         $('reportFacts').replaceChildren(...facts.filter(row => row[1]).flatMap(([term, value]) => [el('dt', '', term), el('dd', '', value)]));
     }
@@ -1145,6 +1146,10 @@ window.PortalDocs = (function () {
         $('reportBody').value = draftValue?.body ?? saved?.body ?? '';
         $('reportNextDate').value = draftValue?.nextDate ?? (savedNext ? `${savedNext[3]}-${savedNext[2]}-${savedNext[1]}` : '');
         $('reportNextTime').value = draftValue?.nextTime ?? (savedNext?.[4] || '');
+        $('reportEmergency').checked = Boolean(draftValue?.emergency ?? reportExisting?.emergency);
+        $('reportEmergencyFrom').value = draftValue?.emergencyFrom ?? (reportExisting?.emergency_from || '');
+        $('reportEmergencyTo').value = draftValue?.emergencyTo ?? (reportExisting?.emergency_to || '');
+        $('reportEmergencyTimes').hidden = $('reportEmergencyHint').hidden = !$('reportEmergency').checked;
         // R88: Für wen? – aus dem Entwurf, sonst aus dem gespeicherten Bericht, sonst nach den Namen im Auftrag.
         renderReportFor(job, draftValue?.forValue ? { forValue: draftValue.forValue, companionName: draftValue.companionName || '' } : reportExisting ? { saved: reportExisting.companion_name || '' } : null);
         $('reportNextDate').min = today();
@@ -1183,21 +1188,23 @@ window.PortalDocs = (function () {
         form.scrollIntoView({ behavior: 'smooth', block: 'start' });
         $('reportManualName').focus({ preventScroll: true });
     });
+    // R113: Notfall bei jedem Bericht (geplanter Termin oder „Termin nicht dabei“) – die Ärzte sehen ihn unter „Notfälle“.
     const emergencyOn = () => $('reportEmergency').checked;
-    $('reportEmergency').addEventListener('change', () => { $('reportEmergencyTimes').hidden = !emergencyOn(); $('reportEmergencyHint').hidden = !emergencyOn(); if (emergencyOn()) $('reportEmergencyFrom').focus({ preventScroll: true }); });
+    const setEmergencyBox = () => { $('reportEmergencyTimes').hidden = !emergencyOn(); $('reportEmergencyHint').hidden = !emergencyOn(); renderReportFacts(); };
+    $('reportEmergency').addEventListener('change', () => { setEmergencyBox(); if (emergencyOn()) $('reportEmergencyFrom').focus({ preventScroll: true }); writeDraft(); });
+    ['reportEmergencyFrom', 'reportEmergencyTo'].forEach(id => $(id).addEventListener('input', () => { renderReportFacts(); writeDraft(); }));
+    const emergencyNow = () => ({ emergency: emergencyOn(), from: emergencyOn() ? $('reportEmergencyFrom').value : '', to: emergencyOn() ? $('reportEmergencyTo').value : '' });
     $('reportManualForm').addEventListener('submit', event => {
         event.preventDefault();
         const name = $('reportManualName').value.replace(/\s+/g, ' ').trim();
         const date = $('reportManualDate').value;
         if (!name) { toast('Bitte trag den Namen des Patienten ein.', 'error', '#reportManualName'); return; }
         if (!date || date > today()) { toast('Bitte das Datum des Termins eintragen (heute oder früher).', 'error', '#reportManualDate'); return; }
-        const emergency = emergencyOn();
-        const from = $('reportEmergencyFrom').value, to = $('reportEmergencyTo').value;
-        if (emergency && (!from || !to)) { toast('Bitte trag beim Notfall ein, von wann bis wann du im Einsatz warst.', 'error', '#reportEmergencyFrom'); return; }
-        if (emergency && to <= from) { toast('Das Ende muss nach dem Beginn liegen.', 'error', '#reportEmergencyTo'); return; }
-        const source = { assignmentId: null, appointmentId: null, date, time: emergency ? from : '', patientNr: $('reportManualNr').value.trim(), patientName: name, patientBirth: '',
-            doctor: $('reportManualDoctor').value.replace(/\s+/g, ' ').trim(), title: emergency ? 'Notfall' : 'Termin ohne Auftrag', manual: true, emergency, emergencyFrom: emergency ? from : '', emergencyTo: emergency ? to : '' };
+        const source = { assignmentId: null, appointmentId: null, date, time: '', patientNr: $('reportManualNr').value.trim(), patientName: name, patientBirth: '',
+            doctor: $('reportManualDoctor').value.replace(/\s+/g, ' ').trim(), title: 'Termin ohne Auftrag', manual: true };
         openReportFor(null, null, source);
+        // Termin ohne Auftrag ist oft ein Notfall – die Frage steht gleich offen
+        $('reportEmergency').checked = false; setEmergencyBox();
     });
     $('reportPrint')?.addEventListener('click', () => { if (reportExisting) openReportPdf({ ...reportExisting, body: $('reportBody').value.trim() || reportExisting.body }, $('reportPrint')); });
     $('reportWord')?.addEventListener('click', () => { if (reportExisting) saveReportWord({ ...reportExisting, body: $('reportBody').value.trim() || reportExisting.body }, $('reportWord')); });
@@ -1216,6 +1223,10 @@ window.PortalDocs = (function () {
         if (!reportFor) { toast(`Bitte wähle oben, ob der Bericht für ${source.patientName || 'den Patienten'} selbst oder für die Begleitperson ist.`, 'error', '#reportFor'); return; }
         if (reportFor === 'other' && !reportCompanionName()) { toast('Bitte trag den Namen der Begleitperson ein.', 'error', '#reportCompanionName'); return; }
         const companion = reportCompanionName();
+        const em = emergencyNow();
+        if (em.emergency && (!em.from || !em.to)) { toast('Bitte trag beim Notfall ein, von wann bis wann du im Einsatz warst.', 'error', '#reportEmergencyFrom'); return; }
+        if (em.emergency && em.to <= em.from) { toast('Das Ende muss nach dem Beginn liegen.', 'error', '#reportEmergencyTo'); return; }
+        source.emergency = em.emergency; source.emergencyFrom = em.from; source.emergencyTo = em.to;
         const button = $('reportSubmit');
         button.disabled = true;
         try {
@@ -1225,19 +1236,20 @@ window.PortalDocs = (function () {
             const missingColumn = error => /companion_name/i.test(String(error?.message || ''));
             // R103: Dolmetscherberichte werden nicht mehr geprüft – sie stehen sofort als „geprüft“ in der Patientenakte (auch nach einer
             // Änderung; die Datenbank macht dasselbe, Update 63). Das Büro sieht nur noch „geändert am“.
+            // R112: Notfall (Termin ohne Auftrag) – steht am Bericht mit Uhrzeiten; ohne Update 67 als erste Zeile im Text.
+            const emergencyFields = { emergency: Boolean(source.emergency), emergency_from: source.emergency ? source.emergencyFrom : '', emergency_to: source.emergency ? source.emergencyTo : '' };
+            const withoutEmergency = row => { const { emergency, emergency_from, emergency_to, ...rest } = row; return source.emergency ? { ...rest, body: `NOTFALL ${source.emergencyFrom}–${source.emergencyTo} Uhr\n\n${rest.body}` } : rest; };
+            const missingEmergency = error => /emergency/i.test(String(error?.message || ''));
             const ARCHIVED = { status: 'geprüft', checked_at: new Date().toISOString(), checked_by: 'automatisch' };
-            const again = { ...fields, ...(reportExisting?.checked_at ? { status: 'geprüft', checked_at: reportExisting.checked_at, checked_by: reportExisting.checked_by || 'automatisch' } : ARCHIVED) };
+            const again = { ...fields, ...emergencyFields, ...(reportExisting?.checked_at ? { status: 'geprüft', checked_at: reportExisting.checked_at, checked_by: reportExisting.checked_by || 'automatisch' } : ARCHIVED) };
             let changed = null;
             if (reportExisting) {
                 changed = await client.from('tt_documents').update({ ...again, edited_at: new Date().toISOString() }).eq('id', reportExisting.id).select('id');
+                if (changed.error && missingEmergency(changed.error)) changed = await client.from('tt_documents').update(withoutEmergency({ ...again, edited_at: new Date().toISOString() })).eq('id', reportExisting.id).select('id');
                 if (changed.error && missingColumn(changed.error)) changed = await client.from('tt_documents').update(withoutColumn({ ...again, edited_at: new Date().toISOString() })).eq('id', reportExisting.id).select('id');
                 if (changed.error && /edited_at/i.test(changed.error.message || '')) changed = await client.from('tt_documents').update(reportExisting.status === 'neu' ? fields : again).eq('id', reportExisting.id).select('id');
                 if (!changed.error && !(changed.data || []).length) throw new Error('Dieser Bericht ist nicht (mehr) zum Bearbeiten freigegeben – bitte „Korrektur anfragen“ in der Liste.');
             }
-            // R112: Notfall (Termin ohne Auftrag) – steht am Bericht mit Uhrzeiten; ohne Update 67 als erste Zeile im Text.
-            const emergencyFields = source.emergency ? { emergency: true, emergency_from: source.emergencyFrom, emergency_to: source.emergencyTo } : {};
-            const withoutEmergency = row => { const { emergency, emergency_from, emergency_to, ...rest } = row; return source.emergency ? { ...rest, body: `NOTFALL ${source.emergencyFrom}–${source.emergencyTo} Uhr\n\n${rest.body}` } : rest; };
-            const missingEmergency = error => /emergency/i.test(String(error?.message || ''));
             const insertRow = { ...fields, ...emergencyFields, kind: REPORT_KIND, pages: 0, assignment_id: source.assignmentId || null, appointment_id: source.appointmentId || null,
                 uploader_id: profile.id, uploader_name: profile.full_name || profile.email || '', ...ARCHIVED };
             let result = reportExisting ? changed : await client.from('tt_documents').insert(insertRow);
@@ -1245,7 +1257,7 @@ window.PortalDocs = (function () {
             if (!reportExisting && result.error && missingColumn(result.error)) result = await client.from('tt_documents').insert(withoutColumn(withoutEmergency(insertRow)));
             if (result.error) throw result.error;
             // Notfall: der Einsatz zählt komplett – Festangestellte als Überstunden, Temporäre als gemeldeter Arbeitstag. Das Büro bestätigt wie gewohnt.
-            if (!reportExisting && source.emergency) {
+            if (source.emergency && (!reportExisting || !reportExisting.emergency)) {
                 const label = `Notfall · ${source.patientName}${source.doctor ? ` · ${source.doctor}` : ''}`;
                 const minutes = (a, b) => { const [h1, m1] = a.split(':').map(Number); const [h2, m2] = b.split(':').map(Number); return Math.max(0, (h2 * 60 + m2) - (h1 * 60 + m1)); };
                 try {
