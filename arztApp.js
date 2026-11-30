@@ -354,15 +354,19 @@
         if (doc.emergency) body.append(el('p', 'doc-note doc-emergency', `Notfall · ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr${doc.assignment_id ? '' : ' · Termin ohne Auftrag'}`));   // R112
         const text = clean(doc.body) ? String(doc.body).trim() : '';
         if (text) {
-            const paragraph = el('p', 'doc-text', text);
-            const long = text.length > 420 && !opened.has(doc.id);
-            if (long) {
-                paragraph.textContent = `${text.slice(0, 400).trim()} …`;
-                const more = el('button', 'gate-button gate-button-quiet doc-more', 'Ganzen Bericht lesen');
-                more.type = 'button';
-                more.addEventListener('click', () => { opened.add(doc.id); paragraph.textContent = text; more.remove(); markOpened(doc); });
-                body.append(paragraph, more);
-            } else body.append(paragraph);
+            // R114: Berichte sind eingeklappt – eine Zeile Vorschau, ein Klick öffnet den ganzen Text (und hinterlässt still „geöffnet“).
+            const isOpen = opened.has(doc.id);
+            item.dataset.open = isOpen ? 'ja' : 'nein';
+            const paragraph = el('p', `doc-text${isOpen ? '' : ' is-preview'}`, isOpen ? text : (text.length > 160 ? `${text.slice(0, 150).trim()} …` : text));
+            const toggle = el('button', 'gate-button doc-more', isOpen ? 'Bericht einklappen' : 'Bericht lesen');
+            toggle.type = 'button';
+            toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            toggle.addEventListener('click', () => {
+                if (opened.has(doc.id)) { opened.delete(doc.id); paragraph.textContent = text.length > 160 ? `${text.slice(0, 150).trim()} …` : text; paragraph.classList.add('is-preview'); toggle.textContent = 'Bericht lesen'; toggle.setAttribute('aria-expanded', 'false'); item.dataset.open = 'nein'; return; }
+                opened.add(doc.id); paragraph.textContent = text; paragraph.classList.remove('is-preview'); toggle.textContent = 'Bericht einklappen'; toggle.setAttribute('aria-expanded', 'true'); item.dataset.open = 'ja'; markOpened(doc);
+            });
+            if (!isOpen) paragraph.addEventListener('click', () => toggle.click());
+            body.append(paragraph, toggle);
         }
         if (clean(doc.note)) body.append(el('p', 'doc-note', `Bemerkung: ${clean(doc.note)}`));
         if ((doc.warnings || []).length) body.append(el('p', 'doc-note', `Hinweis: ${doc.warnings.join(' · ')}`));

@@ -387,3 +387,29 @@
   .doc-side { overflow: visible; }
   .doc-side-day { margin-top: 6px; }
 }
+
+/* ===== R114: Scrollen, Lesbarkeit, eingeklappte Berichte ===== */
+.doc-main { display: block; min-height: 0; overflow-y: auto; padding-inline-end: 6px; scroll-padding-top: 60px; }
+.doc-list { overflow: visible; padding-inline: 0; }
+.doc-patient-view { overflow: visible; }
+.doc-day-head { background: var(--bg); }
+.doc-entry { grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) auto; gap: 8px 22px; padding: 16px 22px; }
+.doc-kind { display: inline-block; max-width: 100%; padding: 4px 10px; font-size: .72rem; line-height: 1.2; letter-spacing: .05em; white-space: normal; overflow-wrap: anywhere; }
+.doc-entry-head { gap: 8px; }
+.doc-time { font-size: clamp(1.05rem, 1.3vw, 1.35rem); color: var(--soft); }
+.doc-entry-title strong { font-size: clamp(1.05rem, 1.25vw, 1.3rem); }
+.doc-from { font-size: .9rem; }
+.doc-text { margin: 2px 0 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdff; font-size: clamp(1rem, 1.1vw, 1.15rem); line-height: 1.55; }
+.doc-text.is-preview { color: var(--soft); cursor: pointer; border-style: dashed; background: transparent; }
+.doc-text.is-preview:hover { border-color: var(--glow); color: var(--ink); }
+.doc-entry[data-open="ja"] .doc-text { box-shadow: 0 6px 20px rgba(12, 27, 46, .06); }
+.doc-more { justify-self: start; min-height: 40px; padding: 6px 16px; font-size: .92rem; border-color: #9fd0a8; background: #e9f7ee; color: #0f6b3c; }
+.doc-more[aria-expanded="true"] { background: var(--panel-2); border-color: var(--line); color: var(--soft); }
+.doc-entry-actions { gap: 6px; min-width: 180px; }
+.doc-entry-actions .gate-button { min-height: 42px; padding: 6px 14px; font-size: .92rem; }
+.doc-open { min-height: 46px; }
+.doc-record-open { white-space: nowrap; }
+@media (max-width: 1100px) {
+  .doc-entry { grid-template-columns: 1fr; grid-template-areas: "head" "title" "body" "actions"; }
+  .doc-main { overflow: visible; }
+}
