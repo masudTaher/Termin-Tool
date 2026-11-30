@@ -4,108 +4,170 @@
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <meta name="robots" content="noindex">
-      <meta name="theme-color" content="#eef4fb">
-      <title>Berichte des Tages · Medical Office Bonn</title>
+      <meta name="theme-color" content="#0b1a2c">
+      <title>Berichte &amp; Akten · Medical Office Bonn</title>
       <link rel="stylesheet" href="pforte.css">
       <script src="i18n.js"></script>
       <script src="notices.js" defer></script>
       <link rel="stylesheet" href="arzt.css">
    </head>
    <body>
-      <!-- ===== Anmeldung ===== -->
-      <main id="docAuth" class="gate-auth" hidden>
-         <form id="docSignIn" class="gate-auth-card" novalidate>
-            <p class="gate-kicker">MEDICAL OFFICE BONN</p>
-            <h1>Berichte des Tages</h1>
-            <p class="gate-auth-text">Anzeige für die Ärztinnen und Ärzte im Haus und für die PR. Bitte mit dem eigenen Konto anmelden.</p>
-            <label for="docEmail">E-Mail</label>
-            <input id="docEmail" type="email" autocomplete="username" required>
-            <label for="docPassword">Passwort</label>
-            <input id="docPassword" type="password" autocomplete="current-password" required>
-            <button type="submit" class="gate-button gate-button-main">Anmelden</button>
-            <p id="docAuthStatus" class="gate-status" role="status" aria-live="polite"></p>
-         </form>
+      <!-- ===== Anmeldung / Zugang beantragen (R111) ===== -->
+      <main id="docAuth" class="gate-auth doc-auth" hidden>
+         <div class="doc-auth-card">
+            <div class="doc-auth-side">
+               <p class="gate-kicker">MEDICAL OFFICE BONN</p>
+               <h1>Berichte &amp; Akten</h1>
+               <p class="doc-auth-text">Für die Ärztinnen, Ärzte und Praxisteams im Haus: alle Dolmetscherberichte, Arztberichte, Rezepte und Überweisungen – nach Tagen und nach Patient, mit der ganzen Akte auf einen Blick.</p>
+               <ul class="doc-auth-points">
+                  <li>Patientennummer oder Namen eintippen – alles zum Patienten erscheint.</li>
+                  <li>Jeder Tag im Zeitstrahl, das ganze Archiv auf einen Klick.</li>
+                  <li>Fragen an die Dolmetscher und Meldungen an die Einsatzleitung direkt am Bericht.</li>
+               </ul>
+            </div>
+            <div class="doc-auth-main">
+               <div class="doc-auth-tabs" role="tablist" aria-label="Anmelden oder Zugang beantragen">
+                  <button type="button" class="doc-auth-tab is-active" id="docTabSignIn" role="tab" aria-selected="true">Anmelden</button>
+                  <button type="button" class="doc-auth-tab" id="docTabSignUp" role="tab" aria-selected="false">Zugang beantragen</button>
+               </div>
+               <form id="docSignIn" class="doc-auth-form" novalidate>
+                  <label for="docEmail">E-Mail</label>
+                  <input id="docEmail" type="email" autocomplete="username" required>
+                  <label for="docPassword">Passwort</label>
+                  <input id="docPassword" type="password" autocomplete="current-password" required>
+                  <button type="submit" class="gate-button gate-button-main">Anmelden</button>
+                  <p id="docAuthStatus" class="gate-status" role="status" aria-live="polite"></p>
+               </form>
+               <!-- Ärztin, Arzt oder Praxisteam beantragt selbst den Zugang; die Einsatzleitung schaltet unter „Team“ frei. -->
+               <form id="docSignUp" class="doc-auth-form" novalidate hidden>
+                  <p class="doc-auth-text">Trag dich ein – die Einsatzleitung schaltet den Zugang frei, meist noch am selben Tag. Danach meldest du dich hier mit E-Mail und Passwort an.</p>
+                  <label for="docSignUpName">Name</label>
+                  <input id="docSignUpName" type="text" autocomplete="name" maxlength="120" placeholder="z. B. Dr. Anna Beispiel" required>
+                  <label for="docSignUpFunction">Funktion</label>
+                  <select id="docSignUpFunction">
+                     <option value="Arzt/Ärztin">Ärztin / Arzt</option>
+                     <option value="Sekretariat">Sekretariat / Praxisteam</option>
+                     <option value="Pflege">Pflege / Station</option>
+                     <option value="Sonstiges">Sonstiges</option>
+                  </select>
+                  <label for="docSignUpPractice">Praxis / Abteilung</label>
+                  <input id="docSignUpPractice" type="text" maxlength="120" placeholder="z. B. Innere Medizin, 2. OG">
+                  <label for="docSignUpPhone">Telefon (Durchwahl)</label>
+                  <input id="docSignUpPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="z. B. 0228 123456">
+                  <label for="docSignUpEmail">E-Mail</label>
+                  <input id="docSignUpEmail" type="email" autocomplete="username" required>
+                  <label for="docSignUpPassword">Passwort <small>mindestens 8 Zeichen</small></label>
+                  <input id="docSignUpPassword" type="password" autocomplete="new-password" minlength="8" required>
+                  <button type="submit" class="gate-button gate-button-main">Zugang beantragen</button>
+                  <p id="docSignUpStatus" class="gate-status" role="status" aria-live="polite"></p>
+               </form>
+            </div>
+         </div>
       </main>
 
       <!-- ===== Anzeige ===== -->
-      <div id="docApp" class="gate-app doc-app" hidden>
-         <header class="gate-top">
-            <div class="gate-title"><p class="gate-kicker">MEDICAL OFFICE BONN</p><h1>Berichte des Tages</h1></div>
-            <div class="gate-clock"><strong id="docClock">--:--</strong><span id="docDate"></span></div>
-            <div class="gate-counts">
-               <button type="button" class="gate-count is-wait doc-count-button" id="docCountUnreadBox" title="Alle ungelesenen Unterlagen zeigen"><b id="docCountUnread">0</b><span>ungelesen gesamt</span></button>
-               <div class="gate-count is-out"><b id="docCountReports">0</b><span>Dolmetscherberichte</span></div>
-               <div class="gate-count is-back"><b id="docCountMedical">0</b><span>Arztberichte</span></div>
-               <div class="gate-count"><b id="docCountOther">0</b><span>Rezepte u. a.</span></div>
-               <button type="button" class="gate-count is-ask doc-count-button" id="docCountAskBox" title="Meine Fragen an die Dolmetscher"><b id="docCountAsk">0</b><span>Fragen offen</span></button>
-               <button type="button" class="gate-count is-live doc-count-button" id="docCountLiveBox" title="Wer ist gerade wo? Termine von heute" hidden><b id="docCountLive">0</b><span>jetzt unterwegs</span></button>
-               <button type="button" class="gate-count is-missing doc-count-button" id="docCountMissingBox" title="Termine von heute, zu denen noch kein Bericht da ist" hidden><b id="docCountMissing">0</b><span>Berichte fehlen heute</span></button>
+      <div id="docApp" class="doc-app" hidden>
+         <header class="doc-hero">
+            <div class="doc-hero-brand">
+               <p class="gate-kicker">MEDICAL OFFICE BONN</p>
+               <h1>Berichte &amp; Akten</h1>
+               <p class="doc-hero-who" id="docWho"></p>
             </div>
-            <div class="gate-tools">
-               <!-- Telefonliste (R108): Rufnummern der Dolmetscher – antippen, anrufen -->
+            <!-- Die Patientensuche in der Mitte: Nummer oder Name, Ergebnisse sofort -->
+            <div class="doc-hero-search" id="docSearchBox">
+               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+               <input id="docSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Patientennummer oder Name … (Taste /)" aria-label="Patient suchen" aria-controls="docSearchResults" aria-expanded="false">
+               <kbd aria-hidden="true">/</kbd>
+               <ul id="docSearchResults" class="doc-search-results" role="listbox" hidden></ul>
+            </div>
+            <div class="doc-hero-clock"><strong id="docClock">--:--</strong><span id="docDate"></span></div>
+            <div class="doc-hero-tools">
                <button type="button" id="docPhonesOpen" class="gate-button doc-phones-open" title="Rufnummern der Dolmetscherinnen und Dolmetscher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.5h3l1.6 4-2 1.4a12.5 12.5 0 0 0 5.9 5.9l1.4-2 4 1.6v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7 2 2 0 0 1 6.6 3.5z"/></svg><span>Telefonliste</span></button>
                <button type="button" id="docFeedbackOpen" class="gate-button doc-feedback-open" title="Der Einsatzleitung etwas melden – zu Berichten, Terminen oder Patienten">An die Einsatzleitung <b id="docFeedbackBadge" class="doc-feedback-badge" hidden>0</b></button>
-               <button type="button" id="docFull" class="gate-button">Vollbild</button>
+               <button type="button" id="docFull" class="gate-button gate-button-quiet">Vollbild</button>
                <a id="docOffice" class="gate-button gate-button-quiet" href="index.html" hidden>Zur Einsatzleitung</a>
                <button type="button" id="docSignOut" class="gate-button gate-button-quiet">Abmelden</button>
             </div>
          </header>
          <p id="docStatus" class="gate-banner" role="status" aria-live="polite" hidden></p>
          <div class="doc-body">
-            <!-- Links: Was ist noch offen? Nach Tagen. -->
+            <!-- Links: Zeitstrahl der Tage und das Archiv -->
             <aside class="doc-side" aria-label="Tage">
-               <button type="button" class="doc-open-all" id="docOpenAll">
-                  <b id="docOpenAllCount">0</b>
-                  <span>noch nicht gelesen</span>
-                  <small id="docOpenAllDays"></small>
-               </button>
-               <h2 class="doc-side-title">Nach Tagen</h2>
-               <ul id="docDays" class="doc-days"></ul>
-               <label class="gate-day doc-side-day" for="docDay"><span>Anderer Tag</span><input id="docDay" type="date"></label>
-            </aside>
-            <main class="doc-main">
-               <!-- PR und Büro (Update 51): Unterlagen oder „Wer ist wo“ -->
                <div class="doc-tabs" id="docTabs" role="tablist" aria-label="Ansicht" hidden>
                   <button type="button" class="doc-tab is-active" id="docTabDocs" role="tab" aria-selected="true">Unterlagen</button>
                   <button type="button" class="doc-tab" id="docTabLive" role="tab" aria-selected="false">Wer ist wo <b id="docTabLiveCount" class="doc-tab-count" hidden>0</b></button>
                </div>
-               <div class="doc-headline">
-                  <h2 id="docListTitle">Heute</h2>
-                  <p id="docListSub" class="doc-headline-sub"></p>
+               <div class="doc-today" id="docTodayBox">
+                  <span class="doc-side-title">Heute hereingekommen</span>
+                  <div class="doc-today-tiles">
+                     <button type="button" class="doc-tile is-dolmetscher" data-today-filter="dolmetscher"><b id="docCountReports">0</b><span>Dolmetscher­berichte</span></button>
+                     <button type="button" class="doc-tile is-arzt" data-today-filter="arzt"><b id="docCountMedical">0</b><span>Arztberichte</span></button>
+                     <button type="button" class="doc-tile is-rest" data-today-filter="rest"><b id="docCountOther">0</b><span>Rezepte u. a.</span></button>
+                  </div>
+                  <div class="doc-today-tiles doc-today-tiles-pr" id="docLiveTiles" hidden>
+                     <button type="button" class="doc-tile is-live" id="docCountLiveBox" title="Wer ist gerade wo? Termine von heute"><b id="docCountLive">0</b><span>jetzt unterwegs</span></button>
+                     <button type="button" class="doc-tile is-missing" id="docCountMissingBox" title="Termine von heute, zu denen noch kein Bericht da ist"><b id="docCountMissing">0</b><span>Berichte fehlen</span></button>
+                  </div>
                </div>
-               <div class="doc-filters" id="liveFilters" role="group" aria-label="Termine anzeigen" hidden>
-                  <button type="button" class="doc-chip is-active" data-live="alle">Alle Termine</button>
-                  <button type="button" class="doc-chip" data-live="unterwegs">Jetzt unterwegs</button>
-                  <button type="button" class="doc-chip" data-live="ohne">Ohne Bericht</button>
-                  <button type="button" class="doc-chip" data-live="fertig">Fertig</button>
-                  <label class="doc-search"><span class="visually-hidden">Suchen</span><input id="liveSearch" type="search" placeholder="Dolmetscher, Arzt oder Patient suchen"></label>
-               </div>
-               <ul id="liveList" class="live-list" hidden></ul>
-               <p id="liveEmpty" class="gate-empty" hidden>Heute stehen keine Termine an.</p>
-               <div class="doc-filters" id="docFilters" role="group" aria-label="Anzeigen">
-                  <button type="button" class="doc-chip is-active" data-filter="alle">Alles</button>
-                  <button type="button" class="doc-chip" data-filter="ungelesen">Ungelesen</button>
-                  <button type="button" class="doc-chip" data-filter="dolmetscher">Dolmetscherberichte</button>
-                  <button type="button" class="doc-chip" data-filter="arzt">Arztberichte</button>
-                  <button type="button" class="doc-chip" data-filter="rest">Rezepte, Überweisungen, Sonstiges</button>
-                  <label class="doc-search"><span class="visually-hidden">Patient suchen</span><input id="docSearch" type="search" placeholder="Patient oder Nummer suchen"></label>
-               </div>
-               <ul id="docList" class="doc-list"></ul>
-               <p id="docEmpty" class="gate-empty" hidden>Heute ist noch nichts hereingekommen.</p>
-               <section id="docJobQuestions" class="doc-job-questions" hidden><h3>Zu Terminen</h3><ul id="docJobQuestionList" class="doc-job-question-list"></ul></section>
+               <button type="button" class="doc-all" id="docOpenAll"><span class="doc-all-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="4.5" rx="1.2"/><path d="M5 9.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V9.5M10 13.5h4"/></svg></span><span class="doc-all-text"><strong>Alle Tage · Archiv</strong><small id="docOpenAllDays">alles durchblättern</small></span></button>
+               <button type="button" class="doc-all doc-ask-all" id="docCountAskBox"><span class="doc-all-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2z"/><path d="M8.5 9h7M8.5 12h4.5"/></svg></span><span class="doc-all-text"><strong>Meine Fragen an die Dolmetscher</strong><small id="docCountAskText">keine offen</small></span><b id="docCountAsk" class="doc-all-count" hidden>0</b></button>
+               <h2 class="doc-side-title">Zeitstrahl</h2>
+               <ul id="docDays" class="doc-days"></ul>
+               <label class="gate-day doc-side-day" for="docDay"><span>Anderer Tag</span><input id="docDay" type="date"></label>
+            </aside>
+            <main class="doc-main">
+               <!-- Patient (Suche): die ganze Akte, nach Tagen -->
+               <section id="docPatientView" class="doc-patient-view" hidden>
+                  <div class="doc-patient-hero">
+                     <button type="button" id="docPatientBack" class="gate-button gate-button-quiet doc-back">← Zurück</button>
+                     <div class="doc-patient-hero-main">
+                        <span class="doc-avatar doc-avatar-big" id="docPatientAvatar" aria-hidden="true">?</span>
+                        <div><p class="gate-kicker">PATIENTENAKTE</p><h2 id="docPatientTitle">Patient</h2><p id="docPatientSub" class="doc-headline-sub"></p></div>
+                     </div>
+                     <div class="doc-patient-tiles" id="docPatientTiles"></div>
+                  </div>
+                  <div class="doc-filters" id="docPatientFilters" role="group" aria-label="Anzeigen">
+                     <button type="button" class="doc-chip is-active" data-pfilter="alle">Alles</button>
+                     <button type="button" class="doc-chip" data-pfilter="dolmetscher">Dolmetscherberichte</button>
+                     <button type="button" class="doc-chip" data-pfilter="arzt">Arztberichte &amp; Befunde</button>
+                     <button type="button" class="doc-chip" data-pfilter="rezept">Rezepte &amp; Überweisungen</button>
+                     <button type="button" class="doc-chip" data-pfilter="rest">Sonstiges</button>
+                  </div>
+                  <p id="docPatientStatus" class="gate-banner" hidden></p>
+                  <ol id="docPatientTimeline" class="doc-timeline"></ol>
+                  <p id="docPatientEmpty" class="gate-empty gate-empty-small" hidden>Zu diesem Patienten gibt es noch keine Unterlagen.</p>
+               </section>
+               <!-- Tag / Archiv / Fragen -->
+               <section id="docDayView">
+                  <div class="doc-headline">
+                     <h2 id="docListTitle">Heute</h2>
+                     <p id="docListSub" class="doc-headline-sub"></p>
+                  </div>
+                  <div class="doc-filters" id="liveFilters" role="group" aria-label="Termine anzeigen" hidden>
+                     <button type="button" class="doc-chip is-active" data-live="alle">Alle Termine</button>
+                     <button type="button" class="doc-chip" data-live="unterwegs">Jetzt unterwegs</button>
+                     <button type="button" class="doc-chip" data-live="ohne">Ohne Bericht</button>
+                     <button type="button" class="doc-chip" data-live="fertig">Fertig</button>
+                     <label class="doc-search"><span class="visually-hidden">Suchen</span><input id="liveSearch" type="search" placeholder="Dolmetscher, Arzt oder Patient suchen"></label>
+                  </div>
+                  <ul id="liveList" class="live-list" hidden></ul>
+                  <p id="liveEmpty" class="gate-empty" hidden>Heute stehen keine Termine an.</p>
+                  <div class="doc-filters" id="docFilters" role="group" aria-label="Anzeigen">
+                     <button type="button" class="doc-chip is-active" data-filter="alle">Alles</button>
+                     <button type="button" class="doc-chip" data-filter="dolmetscher">Dolmetscherberichte</button>
+                     <button type="button" class="doc-chip" data-filter="arzt">Arztberichte &amp; Befunde</button>
+                     <button type="button" class="doc-chip" data-filter="rezept">Rezepte &amp; Überweisungen</button>
+                     <button type="button" class="doc-chip" data-filter="rest">Sonstiges</button>
+                     <label class="doc-search"><span class="visually-hidden">In der Liste suchen</span><input id="docListSearch" type="search" placeholder="In dieser Liste suchen …"></label>
+                  </div>
+                  <ul id="docList" class="doc-list"></ul>
+                  <p id="docEmpty" class="gate-empty" hidden>Heute ist noch nichts hereingekommen.</p>
+                  <div class="doc-more-row" id="docMoreRow" hidden><button type="button" id="docMore" class="gate-button">Ältere Tage laden</button><span id="docMoreInfo" class="doc-headline-sub"></span></div>
+                  <section id="docJobQuestions" class="doc-job-questions" hidden><h3>Zu Terminen</h3><ul id="docJobQuestionList" class="doc-job-question-list"></ul></section>
+               </section>
             </main>
          </div>
       </div>
-
-      <!-- ===== Ganze Akte eines Patienten ===== -->
-      <dialog id="docRecord" class="doc-record">
-         <header class="doc-record-head">
-            <div><p class="gate-kicker">GANZE AKTE</p><h2 id="docRecordTitle">Patient</h2><p id="docRecordSub" class="doc-record-sub"></p></div>
-            <button type="button" id="docRecordClose" class="gate-button">Schließen</button>
-         </header>
-         <p id="docRecordStatus" class="gate-banner" hidden></p>
-         <div id="docRecordBody" class="doc-record-body"></div>
-      </dialog>
 
       <!-- ===== Frage an den Dolmetscher ===== -->
       <dialog id="docAsk" class="gate-confirm doc-ask">
@@ -126,7 +188,7 @@
          </form>
       </dialog>
 
-      <!-- Meldung des Arztes an die Einsatzleitung (Update 42): Rückmeldung zu Berichten, Terminen, Patienten -->
+      <!-- Meldung des Arztes an die Einsatzleitung (Update 42) -->
       <dialog id="docFeedback" class="gate-confirm doc-ask doc-feedback">
          <p class="gate-kicker">AN DIE EINSATZLEITUNG</p>
          <h2 id="docFeedbackTitle">Meldung an die Einsatzleitung</h2>
@@ -149,8 +211,7 @@
          </section>
       </dialog>
 
-      <!-- Telefonliste (R108): Dolmetscherinnen und Dolmetscher mit Handynummer, dazu Einsatzleitung und Sekretariat.
-           Ein Tipp auf den Namen klappt die Nummer auf – groß, mit „Anrufen“ (tel:) und „Nummer kopieren“. -->
+      <!-- Telefonliste (R108) -->
       <dialog id="docPhones" class="doc-record doc-phones" aria-labelledby="docPhonesTitle">
          <header class="doc-record-head doc-phones-head">
             <div><p class="gate-kicker">TELEFONLISTE</p><h2 id="docPhonesTitle">Dolmetscherinnen und Dolmetscher</h2><p id="docPhonesSub" class="doc-record-sub">Auf einen Namen tippen – dann auf „Anrufen“.</p></div>
@@ -167,6 +228,16 @@
          </div>
          <p id="docPhonesStatus" class="gate-banner" role="status" hidden></p>
          <div id="docPhonesBody" class="doc-phones-body"></div>
+      </dialog>
+
+      <!-- Ein Bericht groß (zum Lesen aus „Wer ist wo“) -->
+      <dialog id="docRecord" class="doc-record">
+         <header class="doc-record-head">
+            <div><p class="gate-kicker">BERICHT</p><h2 id="docRecordTitle">Patient</h2><p id="docRecordSub" class="doc-record-sub"></p></div>
+            <button type="button" id="docRecordClose" class="gate-button">Schließen</button>
+         </header>
+         <p id="docRecordStatus" class="gate-banner" hidden></p>
+         <div id="docRecordBody" class="doc-record-body"></div>
       </dialog>
 
       <dialog id="docConfirm" class="gate-confirm">

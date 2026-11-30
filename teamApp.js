@@ -159,7 +159,7 @@
             item.dataset.account = account.id;
             const meta = el('span');
             meta.append(el('strong', null, account.full_name || '(ohne Namen)'),
-                el('small', null, [roleText(account), account.role === 'dolmetscher' ? (account.employment === 'fest' ? 'fest angestellt' : 'temporär') : '', account.phone].filter(Boolean).join(' · ')));
+                el('small', null, [roleText(account), account.role === 'dolmetscher' ? (account.employment === 'fest' ? 'fest angestellt' : 'temporär') : '', account.job_title && account.job_title !== 'Arzt/Ärztin' ? account.job_title : '', account.practice || '', account.phone].filter(Boolean).join(' · ')));   // R111: Funktion und Praxis aus „Zugang beantragen“
             const state = el('small', account.active ? 'vehicle-driver' : 'account-waiting', account.active ? 'Freigeschaltet' : isWaiting(account) ? 'Wartet auf Freischaltung' : 'Gesperrt');
             meta.append(state);
             if (resetIds.has(account.id)) meta.append(el('small', 'account-waiting', 'Hat das Passwort vergessen'));

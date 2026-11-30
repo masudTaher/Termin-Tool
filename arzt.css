@@ -1,14 +1,7 @@
 /* Berichte des Tages (Ärzte): baut auf pforte.css auf – hell, große Schrift, klare Knöpfe. */
-.doc-app { grid-template-rows: auto auto minmax(0, 1fr); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.gate-count:not(.is-out):not(.is-back):not(.is-wait) b { color: var(--soft); }
 
 /* Kopfzeile etwas kompakter, damit alles in eine Reihe passt */
-.doc-app .gate-top { gap: 12px 24px; padding: 12px 28px; }
-.doc-app .gate-count { min-width: 96px; padding: 6px 12px; }
-.doc-app .gate-count b { font-size: clamp(1.5rem, 2vw, 2.3rem); }
-.doc-app .gate-count span { font-size: .72rem; }
-.doc-app .gate-clock strong { font-size: clamp(1.8rem, 2.8vw, 3.2rem); }
 
 /* Filter */
 .doc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 12px; }
@@ -19,35 +12,9 @@
 .doc-search input { min-width: 260px; min-height: 42px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 1rem; }
 
 /* Zwei Spalten: links die Übersicht nach Tagen, rechts die Unterlagen */
-.doc-body { display: grid; min-height: 0; grid-template-columns: clamp(250px, 19vw, 330px) minmax(0, 1fr); gap: 20px; padding: 14px 28px 22px; }
-.doc-side { display: flex; min-height: 0; flex-direction: column; gap: 10px; }
-.doc-open-all { display: grid; gap: 2px; padding: 16px 18px; border: 2px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ink); text-align: start; cursor: pointer; box-shadow: 0 8px 26px rgba(12, 27, 46, .07); }
-.doc-open-all b { font-size: clamp(2rem, 2.8vw, 3rem); line-height: 1; color: var(--go); }
-.doc-open-all[data-open="ja"] b { color: var(--warn); }
-.doc-open-all[data-open="ja"] { border-color: #f0a020; background: #fffaf0; }
-.doc-open-all span { font-size: 1rem; font-weight: 800; }
-.doc-open-all small { color: var(--soft); font-weight: 650; }
-.doc-open-all.is-active { border-color: var(--glow); box-shadow: 0 0 0 3px rgba(10, 132, 214, .25); }
-.doc-side-title { margin: 6px 0 0; color: var(--soft); font-size: .8rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.doc-days { display: grid; grid-auto-rows: max-content; align-content: start; gap: 6px; margin: 0; padding-block: 0 4px; padding-inline: 0 4px; overflow-y: auto; list-style: none; min-height: 0; }
-.doc-day { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); text-align: start; cursor: pointer; }
-.doc-day:hover { border-color: var(--glow); }
-.doc-day.is-active { border-color: var(--glow); background: rgba(10, 132, 214, .09); }
-.doc-day-label { display: grid; gap: 1px; min-width: 0; }
-.doc-day-label strong { font-size: 1rem; }
-.doc-day-label small { color: var(--soft); font-weight: 650; }
-.doc-day-count { display: grid; min-width: 36px; height: 36px; padding: 0 10px; place-items: center; border-radius: 999px; background: #e6f5ec; color: var(--go); font-size: 1rem; font-weight: 850; }
-.doc-day[data-unread="ja"] .doc-day-count { background: #ffd766; color: #3b2a00; }
-.doc-side-day { margin-top: auto; }
-.doc-side-day input { width: 100%; }
 .doc-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 10px; }
 .doc-headline h2 { font-size: clamp(1.3rem, 1.8vw, 1.9rem); }
 .doc-headline-sub { color: var(--soft); font-weight: 650; }
-.gate-count.is-ask b { color: var(--soft); }
-.gate-count.is-ask[data-open="ja"] { border-color: var(--glow); background: #e8f3fc; }
-.gate-count.is-ask[data-open="ja"] b { color: var(--glow); }
-.doc-count-button { cursor: pointer; font: inherit; color: inherit; }
-.doc-count-button.is-active { box-shadow: 0 0 0 3px rgba(10, 132, 214, .3); }
 
 /* Fragen an den Dolmetscher */
 .doc-questions { display: grid; gap: 8px; margin-top: 4px; }
@@ -66,16 +33,6 @@
 /* Liste nach Patient */
 .doc-main { display: flex; min-height: 0; flex-direction: column; }
 .doc-list { display: grid; grid-auto-rows: max-content; align-content: start; gap: 18px; margin: 0; padding-block: 0 6px; padding-inline: 0 6px; overflow-y: auto; list-style: none; }
-.doc-patient { border: 1px solid var(--line); border-inline-start: 6px solid #c9d8e8; border-radius: 20px; background: var(--panel); box-shadow: 0 10px 30px rgba(12, 27, 46, .07); overflow: hidden; }
-.doc-patient[data-unread="ja"] { border-inline-start-color: #f0a020; }
-.doc-patient-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: linear-gradient(90deg, rgba(10, 132, 214, .08), rgba(10, 132, 214, .02)); }
-.doc-patient-lead { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.doc-avatar { display: grid; width: 54px; height: 54px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--glow); color: #fff; font-size: 1.25rem; font-weight: 850; letter-spacing: .02em; }
-.doc-patient[data-unread="ja"] .doc-avatar { background: #e08e0b; }
-.doc-patient-who { display: grid; gap: 2px; min-width: 0; }
-.doc-patient-who strong { font-size: clamp(1.3rem, 1.7vw, 1.9rem); font-weight: 850; line-height: 1.1; overflow-wrap: anywhere; }
-.doc-patient-who span { color: var(--soft); font-size: clamp(.95rem, 1.1vw, 1.2rem); font-weight: 650; }
-.doc-record-open { min-height: 52px; padding: 10px 22px; font-size: 1.05rem; }
 .doc-entries { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .doc-entry { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; grid-template-areas: "head title actions" "head body actions"; gap: 6px 20px; padding: 16px 22px; border-top: 1px solid var(--line); transition: background .2s; }
 .doc-entry:hover { background: #f7faff; }
@@ -95,11 +52,8 @@
 .doc-more { justify-self: start; min-height: 38px; font-size: .92rem; }
 .doc-note { margin: 0; color: var(--soft); font-size: .95rem; font-weight: 600; }
 .doc-entry-actions { grid-area: actions; display: grid; align-content: start; justify-items: stretch; gap: 8px; min-width: 190px; }
-.doc-mark { min-height: 56px; font-size: 1.08rem; box-shadow: 0 8px 20px rgba(15, 138, 77, .25); }
 .doc-open { min-height: 48px; }
 .doc-open::before { content: '⤓ '; font-weight: 900; }
-.doc-read { padding: 8px 10px; border-radius: 10px; background: #e6f5ec; color: #0f6b3c; font-size: .9rem; font-weight: 750; text-align: center; }
-.doc-unread { min-height: 36px; font-size: .84rem; }
 
 /* Ganze Akte */
 .doc-record { width: min(1100px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--bg); color: var(--ink); }
@@ -155,16 +109,6 @@
 .doc-feedback-open-doc { min-height: 44px; font-size: .95rem; }
 
 /* Wer ist wo – PR und Büro (Update 51) */
-.gate-count.is-live b { color: var(--soft); }
-.gate-count.is-live[data-open="ja"] { border-color: var(--glow); background: #e8f3fc; }
-.gate-count.is-live[data-open="ja"] b { color: var(--glow); }
-.gate-count.is-missing b { color: var(--soft); }
-.gate-count.is-missing[data-open="ja"] { border-color: #f0a020; background: #fff6dd; }
-.gate-count.is-missing[data-open="ja"] b { color: var(--warn); }
-.doc-tabs { display: flex; gap: 6px; margin: 0 0 12px; padding: 4px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel-2); width: max-content; max-width: 100%; }
-.doc-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 8px 22px; border: 0; border-radius: 12px; background: transparent; color: var(--soft); font: inherit; font-size: 1.02rem; font-weight: 800; cursor: pointer; }
-.doc-tab.is-active { background: var(--panel); color: var(--ink); box-shadow: 0 4px 14px rgba(12, 27, 46, .12); }
-.doc-tab-count { display: inline-grid; min-width: 26px; height: 26px; padding: 0 7px; place-items: center; border-radius: 999px; background: var(--glow); color: #fff; font-size: .86rem; }
 .live-list { display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; margin: 0; padding-block: 0 6px; padding-inline: 0 6px; overflow-y: auto; list-style: none; }
 .live-row { display: grid; grid-template-columns: 86px minmax(200px, 1.1fr) minmax(170px, 1fr) minmax(170px, 1fr) auto; grid-template-areas: "time who where patient report" "q q q q q"; gap: 8px 18px; align-items: center; padding: 14px 20px; border: 1px solid var(--line); border-inline-start: 6px solid #c9d8e8; border-radius: 18px; background: var(--panel); box-shadow: 0 8px 24px rgba(12, 27, 46, .06); }
 .live-row[data-state="unterwegs"] { border-inline-start-color: var(--glow); background: linear-gradient(90deg, rgba(10, 132, 214, .07), var(--panel) 40%); }
@@ -207,22 +151,6 @@
   .live-report { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
   .live-report .live-report-state, .live-report .live-sub { flex: 1 1 100%; text-align: start; }
   .live-list { overflow: visible; }
-}
-/* Sieben Zähler im Kopf (PR): umbrechen statt über die Uhr laufen */
-.doc-app .gate-counts { flex-wrap: wrap; justify-content: flex-end; gap: 8px 10px; }
-@media (min-width: 1100px) {
-  .doc-app .gate-count { min-width: 100px; padding: 6px 10px; border-radius: 14px; }
-  .doc-app .gate-count b { font-size: clamp(1.4rem, 1.8vw, 2.2rem); }
-  .doc-app .gate-count span { font-size: .64rem; letter-spacing: .04em; }
-}
-/* Bis 1700px: Zähler und Werkzeuge teilen sich die zweite Zeile (sonst drei Zeilen Kacheln) */
-@media (min-width: 1100px) and (max-width: 1699px) {
-  .doc-app .gate-top { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "title clock" "counts counts" "tools tools"; gap: 10px 28px; padding-bottom: 12px; }
-  .doc-app .gate-counts { justify-self: stretch; justify-content: flex-start; }
-  .doc-app .gate-tools { margin-top: 0; }
-}
-@media (min-width: 1700px) {
-  .doc-app .gate-top { grid-template-columns: auto auto minmax(0, 1fr); gap: 12px 28px; }
 }
 /* Schnellantwort des Dolmetschers (R81) */
 .doc-reply-pill { display: inline-block; margin-inline-end: 6px; padding: 3px 10px; border-radius: 999px; background: #e3edf8; color: #1e4a7a; font-size: .86rem; font-weight: 800; }
@@ -292,3 +220,158 @@
 
 /* R112: Notfall am Bericht */
 .doc-note.doc-emergency { justify-self: start; padding: 4px 12px; border-radius: 999px; background: #fde4e4; color: #9b1c1c; font-weight: 850; }
+
+/* ===== R111: Berichte & Akten – neues Layout ===== */
+:root { --d-dolmetscher: #0f8a4d; --d-arzt: #1e63c9; --d-rezept: #c2410c; --d-rest: #566273; --hero: #0b1a2c; --hero-2: #12325a; }
+.doc-app { display: grid; height: 100%; grid-template-rows: auto auto minmax(0, 1fr); }
+/* Kopf: dunkel, Suche in der Mitte */
+.doc-hero { display: grid; grid-template-columns: auto minmax(280px, 1fr) auto auto; align-items: center; gap: 14px 26px; padding: 14px 28px; background: linear-gradient(100deg, var(--hero), var(--hero-2) 60%, #164a7c); color: #fff; box-shadow: 0 8px 30px rgba(12, 27, 46, .25); }
+.doc-hero .gate-kicker { color: #8fc7ff; }
+.doc-hero h1 { font-size: clamp(1.4rem, 2vw, 2rem); line-height: 1.05; }
+.doc-hero-who { color: #b8cde6; font-size: .86rem; font-weight: 600; }
+.doc-hero-clock { display: grid; text-align: end; }
+.doc-hero-clock strong { font-size: clamp(1.6rem, 2.4vw, 2.6rem); font-variant-numeric: tabular-nums; line-height: 1; }
+.doc-hero-clock span { color: #b8cde6; font-size: .86rem; font-weight: 600; }
+.doc-hero-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.doc-hero-tools .gate-button { min-height: 44px; padding: 8px 14px; border-color: rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1); color: #fff; font-size: .92rem; }
+.doc-hero-tools .gate-button:hover { border-color: #8fc7ff; }
+.doc-hero-tools .gate-button-quiet { background: transparent; color: #c9dcf0; }
+.doc-hero-tools .doc-phones-open { border-color: #4fc38a; background: rgba(15, 138, 77, .35); color: #fff; }
+.doc-hero-search { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 14px 0 16px; border: 2px solid rgba(255, 255, 255, .25); border-radius: 16px; background: rgba(255, 255, 255, .12); backdrop-filter: blur(6px); transition: border-color .2s, background .2s; }
+.doc-hero-search:focus-within { border-color: #8fc7ff; background: #fff; color: var(--ink); box-shadow: 0 0 0 4px rgba(143, 199, 255, .35); }
+.doc-hero-search svg { width: 24px; height: 24px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; opacity: .85; }
+.doc-hero-search input { flex: 1 1 auto; min-width: 0; min-height: 50px; border: 0; background: transparent; color: inherit; font-size: clamp(1.05rem, 1.3vw, 1.3rem); font-weight: 650; outline: none; }
+.doc-hero-search input::placeholder { color: inherit; opacity: .6; }
+.doc-hero-search input::-webkit-search-cancel-button { cursor: pointer; }
+.doc-hero-search kbd { padding: 2px 8px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 6px; font: inherit; font-size: .78rem; opacity: .7; }
+.doc-hero-search:focus-within kbd { display: none; }
+.doc-search-results { position: absolute; z-index: 30; inset-inline: -2px; top: calc(100% + 8px); margin: 0; padding: 6px; list-style: none; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); box-shadow: 0 24px 60px rgba(12, 27, 46, .28); max-height: 60vh; overflow: auto; }
+.doc-search-hit { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
+.doc-search-hit:hover, .doc-search-hit.is-first { background: #e8f3fc; }
+.doc-search-hit .doc-avatar { width: 42px; height: 42px; font-size: .95rem; }
+.doc-search-hit-text { display: grid; gap: 2px; min-width: 0; }
+.doc-search-hit-text strong { font-size: 1.05rem; }
+.doc-search-hit-text small { color: var(--soft); font-weight: 650; }
+.doc-search-hit .car-card-arrow { color: var(--glow); font-size: 1.4rem; font-weight: 900; }
+.doc-search-none { padding: 14px; color: var(--soft); font-weight: 650; text-align: center; }
+
+/* Körper: links Zeitstrahl, rechts die Liste */
+.doc-body { display: grid; min-height: 0; grid-template-columns: clamp(270px, 21vw, 360px) minmax(0, 1fr); gap: 22px; padding: 16px 28px 22px; }
+.doc-side { display: flex; min-height: 0; flex-direction: column; gap: 10px; }
+.doc-side-title { margin: 8px 0 0; color: var(--soft); font-size: .76rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.doc-today { display: grid; gap: 8px; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 8px 26px rgba(12, 27, 46, .06); }
+.doc-today .doc-side-title { margin: 0; }
+.doc-today-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.doc-today-tiles-pr { grid-template-columns: repeat(2, 1fr); }
+.doc-tile { display: grid; gap: 2px; padding: 8px 6px; border: 1px solid var(--line); border-top: 4px solid var(--soft); border-radius: 12px; background: var(--panel-2); color: var(--ink); font: inherit; text-align: center; cursor: pointer; }
+.doc-tile b { font-size: clamp(1.3rem, 1.8vw, 1.9rem); line-height: 1.05; }
+.doc-tile span { color: var(--soft); font-size: .68rem; font-weight: 750; letter-spacing: .03em; text-transform: uppercase; line-height: 1.15; }
+.doc-tile.is-dolmetscher { border-top-color: var(--d-dolmetscher); } .doc-tile.is-dolmetscher b { color: var(--d-dolmetscher); }
+.doc-tile.is-arzt { border-top-color: var(--d-arzt); } .doc-tile.is-arzt b { color: var(--d-arzt); }
+.doc-tile.is-rest, .doc-tile.is-rezept { border-top-color: var(--d-rezept); } .doc-tile.is-rest b, .doc-tile.is-rezept b { color: var(--d-rezept); }
+.doc-tile.is-live { border-top-color: var(--glow); } .doc-tile.is-live b { color: var(--glow); }
+.doc-tile.is-missing { border-top-color: #f0a020; } .doc-tile.is-missing b { color: var(--warn); }
+.doc-tile.is-active { background: var(--ink); color: #fff; border-color: var(--ink); } .doc-tile.is-active span { color: #c9dcf0; }
+.doc-tile:disabled { opacity: .45; cursor: default; }
+.doc-all { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.doc-all:hover { border-color: var(--glow); }
+.doc-all.is-active { border-color: var(--glow); background: #e8f3fc; box-shadow: inset 4px 0 0 var(--glow); }
+.doc-all-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 12px; background: #e3edf8; color: #1e4a7a; }
+.doc-all-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.doc-all-text { display: grid; gap: 1px; min-width: 0; }
+.doc-all-text strong { font-size: .98rem; }
+.doc-all-text small { color: var(--soft); font-weight: 650; }
+.doc-all-count { display: grid; min-width: 28px; height: 28px; padding: 0 8px; place-items: center; border-radius: 999px; background: var(--glow); color: #fff; font-size: .9rem; font-weight: 850; }
+.doc-days { display: grid; grid-auto-rows: max-content; align-content: start; gap: 6px; margin: 0; padding-block: 0 4px; padding-inline: 0 4px; overflow-y: auto; list-style: none; min-height: 0; }
+.doc-day { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label count" "bar bar"; align-items: center; gap: 4px 10px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.doc-day:hover { border-color: var(--glow); }
+.doc-day.is-active { border-color: var(--glow); background: #e8f3fc; box-shadow: inset 4px 0 0 var(--glow); }
+.doc-day-label { grid-area: label; display: grid; gap: 1px; min-width: 0; }
+.doc-day-label strong { font-size: .98rem; }
+.doc-day-label small { color: var(--soft); font-size: .78rem; font-weight: 650; }
+.doc-day-count { grid-area: count; display: grid; min-width: 32px; height: 30px; padding: 0 8px; place-items: center; border-radius: 999px; background: #eef3f8; color: var(--ink); font-size: .92rem; font-weight: 850; }
+.doc-day-bar { grid-area: bar; display: flex; gap: 2px; height: 6px; }
+.doc-day-bar i { display: block; border-radius: 3px; background: var(--d-rest); }
+.doc-day-bar .is-dolmetscher { background: var(--d-dolmetscher); } .doc-day-bar .is-arzt { background: var(--d-arzt); } .doc-day-bar .is-rezept { background: var(--d-rezept); }
+.doc-side-day { margin-top: auto; } .doc-side-day input { width: 100%; }
+
+/* Liste: Patientenkarten, Archiv mit Tagesköpfen */
+.doc-list { gap: 14px; }
+.doc-day-head { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 8px 4px; background: linear-gradient(var(--bg) 75%, transparent); }
+.doc-day-head strong { font-size: 1.1rem; }
+.doc-day-head span { color: var(--soft); font-weight: 650; font-size: .9rem; }
+.doc-patient { border: 1px solid var(--line); border-inline-start: 6px solid #c9d8e8; border-radius: 20px; background: var(--panel); box-shadow: 0 10px 30px rgba(12, 27, 46, .07); overflow: hidden; }
+.doc-patient-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: linear-gradient(90deg, rgba(10, 132, 214, .08), rgba(10, 132, 214, .02)); }
+.doc-patient-lead { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1 1 260px; }
+.doc-avatar { display: grid; width: 50px; height: 50px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--glow); color: #fff; font-size: 1.15rem; font-weight: 850; letter-spacing: .02em; }
+.doc-patient-who { display: grid; gap: 2px; min-width: 0; }
+.doc-patient-who strong { font-size: clamp(1.15rem, 1.5vw, 1.6rem); font-weight: 850; line-height: 1.1; overflow-wrap: anywhere; }
+.doc-patient-who span { color: var(--soft); font-size: clamp(.9rem, 1vw, 1.05rem); font-weight: 650; }
+.doc-patient-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.doc-kind.is-dolmetscher { background: #e6f5ec; color: #0f6b3c; } .doc-kind.is-arzt { background: #e3edf8; color: #1e4a7a; } .doc-kind.is-rezept { background: #fff1d6; color: #7a4b00; } .doc-kind.is-rest { background: #eef1f5; color: #566273; }
+.doc-entry[data-group="rezept"] .doc-kind { background: #fff1d6; color: #7a4b00; }
+.doc-record-open { min-height: 44px; padding: 8px 16px; font-size: .95rem; border-color: #9cc3e6; background: #e8f3fc; color: #1e4a7a; }
+.doc-record-open:hover { background: var(--glow); border-color: var(--glow); color: #fff; }
+.doc-entry[data-read="ja"] { background: inherit; }
+.doc-open { min-height: 50px; box-shadow: 0 8px 20px rgba(15, 138, 77, .22); }
+.doc-opened { padding: 6px 10px; border-radius: 10px; background: #eef3f8; color: var(--soft); font-size: .84rem; font-weight: 700; text-align: center; }
+.doc-more-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 4px 4px; }
+
+/* Patientenakte */
+.doc-patient-view { display: flex; min-height: 0; flex-direction: column; gap: 12px; overflow-y: auto; padding-inline-end: 6px; }
+.doc-patient-hero { display: grid; gap: 14px; padding: 18px 22px; border-radius: 22px; background: linear-gradient(120deg, var(--hero), var(--hero-2)); color: #fff; box-shadow: 0 14px 40px rgba(12, 27, 46, .25); }
+.doc-patient-hero .gate-kicker { color: #8fc7ff; }
+.doc-patient-hero h2 { font-size: clamp(1.5rem, 2.4vw, 2.4rem); line-height: 1.05; }
+.doc-patient-hero .doc-headline-sub { color: #c9dcf0; }
+.doc-patient-hero-main { display: flex; align-items: center; gap: 18px; }
+.doc-avatar-big { width: 72px; height: 72px; font-size: 1.6rem; background: #fff; color: var(--hero); }
+.doc-back { justify-self: start; border-color: rgba(255, 255, 255, .3); color: #c9dcf0; }
+.doc-patient-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.doc-patient-tiles .doc-tile { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .2); color: #fff; }
+.doc-patient-tiles .doc-tile span { color: #c9dcf0; }
+.doc-patient-tiles .doc-tile.is-active { background: #fff; color: var(--hero); border-color: #fff; } .doc-patient-tiles .doc-tile.is-active span { color: var(--soft); }
+.doc-timeline { display: grid; gap: 14px; margin: 0; padding: 0 0 20px; list-style: none; }
+.doc-timeline-day { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
+.doc-timeline-when { position: sticky; top: 0; display: grid; align-self: start; justify-items: center; gap: 0; padding: 12px 6px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); text-align: center; }
+.doc-timeline-when strong { font-size: 1.15rem; line-height: 1.1; }
+.doc-timeline-when span { color: var(--soft); font-size: .86rem; font-weight: 700; }
+.doc-timeline-when small { margin-top: 4px; color: var(--soft); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.doc-timeline-entries { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 8px 26px rgba(12, 27, 46, .06); overflow: hidden; }
+
+/* Anmeldung / Zugang beantragen */
+.doc-auth-card { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(300px, 440px); width: min(960px, 100%); border: 1px solid var(--line); border-radius: 26px; background: var(--panel); box-shadow: 0 24px 60px rgba(12, 27, 46, .16); overflow: hidden; }
+.doc-auth-side { display: grid; align-content: center; gap: 12px; padding: 36px; background: linear-gradient(140deg, var(--hero), var(--hero-2)); color: #fff; }
+.doc-auth-side .gate-kicker { color: #8fc7ff; }
+.doc-auth-side h1 { font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1.05; }
+.doc-auth-side .doc-auth-text { color: #c9dcf0; }
+.doc-auth-points { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; color: #e4eefa; font-weight: 600; }
+.doc-auth-points li { padding-inline-start: 22px; background: linear-gradient(#4fc38a, #4fc38a) no-repeat 0 .5em / 10px 10px; border-radius: 0; }
+.doc-auth-main { display: grid; align-content: start; gap: 10px; padding: 28px; }
+.doc-auth-tabs { display: flex; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); }
+.doc-auth-tab { flex: 1 1 auto; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--soft); font: inherit; font-weight: 800; cursor: pointer; }
+.doc-auth-tab.is-active { background: var(--panel); color: var(--ink); box-shadow: 0 4px 14px rgba(12, 27, 46, .12); }
+.doc-auth-form { display: grid; gap: 8px; }
+.doc-auth-form label { color: var(--soft); font-size: .86rem; font-weight: 700; }
+.doc-auth-form label small { font-weight: 500; }
+.doc-auth-form input, .doc-auth-form select { min-height: 50px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-size: 1.05rem; }
+.doc-auth-form .gate-button { margin-top: 8px; min-height: 54px; font-size: 1.1rem; }
+.doc-auth-text { color: var(--soft); line-height: 1.45; }
+
+@media (max-width: 1100px) {
+  .doc-hero { grid-template-columns: 1fr auto; grid-template-areas: "brand clock" "search search" "tools tools"; }
+  .doc-hero-brand { grid-area: brand; } .doc-hero-search { grid-area: search; } .doc-hero-clock { grid-area: clock; } .doc-hero-tools { grid-area: tools; justify-content: flex-start; }
+  .doc-body { grid-template-columns: 1fr; }
+  .doc-days { max-height: 240px; }
+  .doc-timeline-day { grid-template-columns: 1fr; } .doc-timeline-when { position: static; grid-auto-flow: column; justify-content: start; gap: 8px; padding: 8px 12px; }
+  .doc-auth-card { grid-template-columns: 1fr; }
+  .doc-patient-view { overflow: visible; }
+}
+@media (max-width: 1750px) and (min-width: 1101px) {
+  .doc-hero { grid-template-columns: auto minmax(300px, 1fr) auto; grid-template-areas: "brand search clock" "tools tools tools"; row-gap: 8px; padding-bottom: 10px; }
+  .doc-hero-brand { grid-area: brand; } .doc-hero-search { grid-area: search; } .doc-hero-clock { grid-area: clock; } .doc-hero-tools { grid-area: tools; justify-content: flex-end; }
+}
+/* PR: Umschalter Unterlagen / Wer ist wo */
+.doc-tabs { display: flex; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel-2); }
+.doc-tab { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: transparent; color: var(--soft); font: inherit; font-size: .98rem; font-weight: 800; cursor: pointer; }
+.doc-tab.is-active { background: var(--panel); color: var(--ink); box-shadow: 0 4px 14px rgba(12, 27, 46, .12); }
+.doc-tab-count { display: inline-grid; min-width: 24px; height: 24px; padding: 0 7px; place-items: center; border-radius: 999px; background: var(--glow); color: #fff; font-size: .82rem; }

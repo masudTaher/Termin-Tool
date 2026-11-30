@@ -1,10 +1,9 @@
-// Berichte des Tages: Anzeige für die Ärztinnen und Ärzte im Haus (Rolle „Arzt“, Update 34; Fragen an Dolmetscher: Update 36).
-// Links die Übersicht: Was ist noch nicht gelesen – gesamt und nach Tagen. Rechts die Unterlagen des gewählten Tages (oder alle
-// offenen), nach Patient geordnet. Jeder Bericht lässt sich lesen bzw. als PDF öffnen, mit „Gelesen“ abhaken, die ganze Akte
-// daneben öffnen – und zu einem Bericht lässt sich der Dolmetscher direkt fragen; die Antwort erscheint unter dem Bericht.
-// Ärzte lesen nur: nichts hochladen, nichts ändern. „Gelesen“ und jeder Blick in eine Akte werden festgehalten (tt_doctor_marks).
-// PR (Update 51): sieht dieselben Unterlagen und dazu „Wer ist wo“ – die Termine des Tages, knapp: Dolmetscher, Arzt, Patient,
-// Stand, Bericht. Fehlt der Bericht, fordert die PR ihn beim Dolmetscher an; mit dem Hochladen gilt die Anfrage als erledigt.
+// Berichte & Akten (R111): die Anzeige für die Ärztinnen, Ärzte und Praxisteams im Haus – und für die PR.
+// Oben die Patientensuche (Nummer oder Name → die ganze Akte, nach Tagen, mit Rezepten und Überweisungen), links der
+// Zeitstrahl der Tage und das Archiv, rechts die Unterlagen des Tages nach Patient. Nichts muss abgehakt werden:
+// Wer einen Bericht oder ein PDF öffnet, hinterlässt still ein „geöffnet“ (tt_doctor_marks) – ohne Zähler, ohne Mahnung.
+// Zugang: Ärztin, Arzt oder Praxisteam beantragen ihn selbst („Zugang beantragen“), die Einsatzleitung schaltet unter „Team“ frei.
+// PR (Update 51): dazu „Wer ist wo“ – die Termine des Tages mit Stand und Bericht; fehlt der Bericht, fordert sie ihn an.
 (function () {
     const $ = id => document.getElementById(id);
     const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; };
@@ -22,13 +21,17 @@
     const FRESH = 120000;
     let profile = null;
     let day = '';                 // gewählter Tag
-    let mode = 'day';             // 'day' = ein Tag, 'open' = alle ungelesenen, 'ask' = meine Fragen
+    let mode = 'day';             // 'day' = ein Tag, 'all' = alle Tage (Archiv), 'ask' = meine Fragen, 'patient' = eine Akte
     let all = [];                 // Unterlagen der letzten WINDOW_DAYS Tage
     let extra = [];               // Unterlagen eines älteren, eigens gewählten Tages
     let marks = [];
     let questions = [];
     let filter = 'alle';
-    let search = '';
+    let search = '';              // Suche innerhalb der Liste
+    let archive = [];             // ältere Unterlagen (vor dem Fenster), nachgeladen über „Ältere Tage laden“
+    let archiveFrom = null;       // bis zu welchem Datum zurück das Archiv geladen ist
+    let archiveDone = false;      // nichts Älteres mehr
+    let patient = null;           // { key, nr, name, birth, docs, filter } – die Akte aus der Suche
     let view = 'docs';            // 'docs' = Unterlagen, 'live' = Wer ist wo (PR und Büro)
     let live = [];                // Termine des gewählten Tages (tt_pr_live)
     let liveToday = [];           // Termine von heute (für die Zähler oben)
@@ -50,7 +53,8 @@
     const canSee = account => Boolean(account?.active && ['arzt', 'pr', 'admin', 'sekretariat'].includes(account.role));
     const isStaff = () => TerminCloud.isStaff(profile);
     const canLive = () => Boolean(profile && (profile.role === 'pr' || isStaff()));
-    const group = doc => (doc.kind === REPORT ? 'dolmetscher' : /^(Arztbericht|Befund)/.test(doc.kind) ? 'arzt' : 'rest');
+    const group = doc => (doc.kind === REPORT ? 'dolmetscher' : /^(Arztbericht|Befund|Bildgebung|Entlass)/.test(doc.kind) ? 'arzt' : /^(Rezept|Überweisung)/.test(doc.kind) ? 'rezept' : 'rest');
+    const GROUP_WORD = { dolmetscher: 'Dolmetscherbericht', arzt: 'Arztbericht', rezept: 'Rezept / Überweisung', rest: 'Sonstiges' };
     const readMarks = doc => marks.filter(mark => mark.action === 'gelesen' && mark.document_id === doc.id);
     const isRead = doc => readMarks(doc).length > 0;
     const patientKey = doc => clean(doc.patient_nr) || `name:${fold(doc.patient_name)}`;
@@ -99,14 +103,24 @@
     }
 
     // PDF im neuen Tab öffnen (der Tab entsteht sofort beim Tippen – sonst blockiert ihn der Browser).
-    async function openFile(path, button) {
+    async function openFile(path, button, doc = null) {
         const tab = window.open('', '_blank');
         button.disabled = true;
         const { data, error } = await client.storage.from('dokumente').createSignedUrl(path, 600);
         button.disabled = false;
         if (error || !data?.signedUrl) { tab?.close(); banner(`Die Datei ließ sich nicht öffnen: ${TerminCloud.germanError(error || {})}`, 'error'); return; }
         if (tab && !tab.closed) { tab.opener = null; tab.location.replace(data.signedUrl); } else window.location.href = data.signedUrl;
+        if (doc) markOpened(doc);
     }
+    // Still festhalten, dass diese Person die Unterlage geöffnet hat (einmal pro Person und Unterlage). Kein Zähler, keine Pflicht.
+    async function markOpened(doc) {
+        if (!doc?.id || readMarks(doc).some(mark => mark.doctor_id === profile.id)) return;
+        const { data, error } = await client.from('tt_doctor_marks').insert({ action: 'gelesen', document_id: doc.id, patient_nr: clean(doc.patient_nr) }).select().maybeSingle();
+        if (error) return;
+        marks.push(data || { action: 'gelesen', document_id: doc.id, doctor_id: profile.id, doctor_name: profile.full_name || '', at: new Date().toISOString() });
+        document.querySelectorAll(`.doc-entry[data-id="${CSS.escape(doc.id)}"] .doc-opened`).forEach(node => { node.textContent = openedText(doc); node.hidden = false; });
+    }
+    const openedText = doc => { const mine = readMarks(doc).filter(mark => mark.doctor_id === profile.id); const others = readMarks(doc).filter(mark => mark.doctor_id !== profile.id); return [mine.length ? `von dir geöffnet · ${german(mine[0].at)} ${clock(mine[0].at)} Uhr` : '', others.length ? `geöffnet von ${[...new Set(others.map(mark => mark.doctor_name || 'Arzt'))].join(', ')}` : ''].filter(Boolean).join(' · '); };
 
     const kindLabel = doc => (doc.kind === REPORT ? 'Dolmetscherbericht' : doc.kind || 'Unterlage');
     const fromLine = doc => [doc.uploader_name ? `von ${doc.uploader_name}` : '', clean(doc.doctor) ? (doc.kind === REPORT ? `Arzt/Praxis: ${clean(doc.doctor)}` : clean(doc.doctor)) : '', doc.date ? `Termin ${german(doc.date)}` : '']
@@ -325,8 +339,6 @@
         item.dataset.id = doc.id;
         item.dataset.group = group(doc);
         if (!inRecord && dayOf(doc) === today() && Date.now() - new Date(doc.created_at) < FRESH) item.dataset.fresh = String(new Date(doc.created_at).getTime());
-        const read = readMarks(doc);
-        item.dataset.read = read.length ? 'ja' : '';
         const head = el('div', 'doc-entry-head');
         head.append(el('span', 'doc-kind', kindLabel(doc)), el('strong', 'doc-time', inRecord ? (doc.date ? german(doc.date) : `hochgeladen ${german(doc.created_at)}`) : withDay ? `${short(dayOf(doc))} · ${clock(doc.created_at)} Uhr` : `${clock(doc.created_at)} Uhr`));
         const title = el('div', 'doc-entry-title');
@@ -346,7 +358,7 @@
                 paragraph.textContent = `${text.slice(0, 400).trim()} …`;
                 const more = el('button', 'gate-button gate-button-quiet doc-more', 'Ganzen Bericht lesen');
                 more.type = 'button';
-                more.addEventListener('click', () => { opened.add(doc.id); paragraph.textContent = text; more.remove(); });
+                more.addEventListener('click', () => { opened.add(doc.id); paragraph.textContent = text; more.remove(); markOpened(doc); });
                 body.append(paragraph, more);
             } else body.append(paragraph);
         }
@@ -355,26 +367,15 @@
         if (questionsOf(doc).length) body.append(questionBlock(doc));
         const actions = el('div', 'doc-entry-actions');
         if (doc.file_path) {
-            const open = el('button', 'gate-button doc-open', doc.pages ? `PDF öffnen (${doc.pages} ${doc.pages === 1 ? 'Seite' : 'Seiten'})` : 'PDF öffnen');
+            const open = el('button', 'gate-button gate-button-main doc-open', doc.pages ? `PDF öffnen (${doc.pages} ${doc.pages === 1 ? 'Seite' : 'Seiten'})` : 'PDF öffnen');
             open.type = 'button';
-            open.addEventListener('click', () => openFile(doc.file_path, open));
+            open.addEventListener('click', () => openFile(doc.file_path, open, doc));
             actions.append(open);
         } else if (!text) actions.append(el('span', 'doc-from', 'Keine Datei hinterlegt.'));
-        if (read.length) {
-            actions.append(el('span', 'doc-read', `Gelesen: ${read.map(mark => `${mark.doctor_name || 'Arzt'} ${clock(mark.at)} Uhr`).join(', ')}`));
-            const mine = read.find(mark => mark.doctor_id === profile.id && Date.now() - new Date(mark.at) < 24 * 3600 * 1000);
-            if (mine) {
-                const undo = el('button', 'gate-button gate-button-quiet doc-unread', 'Doch nicht gelesen');
-                undo.type = 'button';
-                undo.addEventListener('click', () => unmark(mine, undo));
-                actions.append(undo);
-            }
-        } else {
-            const mark = el('button', 'gate-button gate-button-main doc-mark', '✓ Gelesen');
-            mark.type = 'button';
-            mark.addEventListener('click', () => markRead(doc, mark));
-            actions.append(mark);
-        }
+        // Still: wer die Unterlage schon geöffnet hat – kein Zähler, keine Pflicht.
+        const openedNote = el('span', 'doc-opened', openedText(doc));
+        openedNote.hidden = !readMarks(doc).length;
+        actions.append(openedNote);
         if (doc.uploader_id && !inRecord) {
             const askButton = el('button', 'gate-button doc-ask-open', 'Dolmetscher fragen');
             askButton.type = 'button';
@@ -652,44 +653,48 @@
         $('liveList').replaceChildren(...visible.map(liveRow));
     }
 
-    // ---------- Übersicht links: nach Tagen ----------
+    // ---------- Links: Zeitstrahl der Tage ----------
+    const allDocs = () => [...all, ...archive];
     function renderSide() {
-        const unreadAll = all.filter(doc => !isRead(doc));
         const days = new Map();
-        all.forEach(doc => { const key = dayOf(doc); if (!days.has(key)) days.set(key, { total: 0, unread: 0 }); days.get(key).total += 1; if (!isRead(doc)) days.get(key).unread += 1; });
-        if (!days.has(today())) days.set(today(), { total: 0, unread: 0 });
-        $('docOpenAllCount').textContent = String(unreadAll.length);
-        const openDays = [...days.values()].filter(item => item.unread).length;
-        $('docOpenAllDays').textContent = unreadAll.length ? `an ${openDays} ${openDays === 1 ? 'Tag' : 'Tagen'} · alle zeigen` : 'Alles gelesen – gut gemacht.';
-        $('docOpenAll').classList.toggle('is-active', mode === 'open');
-        $('docOpenAll').dataset.open = unreadAll.length ? 'ja' : '';
+        allDocs().forEach(doc => { const key = dayOf(doc); if (!days.has(key)) days.set(key, { total: 0, dolmetscher: 0, arzt: 0, rezept: 0, rest: 0 }); const info = days.get(key); info.total += 1; info[group(doc)] += 1; });
+        if (!days.has(today())) days.set(today(), { total: 0, dolmetscher: 0, arzt: 0, rezept: 0, rest: 0 });
+        const total = allDocs().length;
+        $('docOpenAllDays').textContent = total ? `${total} ${total === 1 ? 'Unterlage' : 'Unterlagen'} · ${days.size} ${days.size === 1 ? 'Tag' : 'Tage'}${archiveDone ? ' · alles geladen' : ''}` : 'alles durchblättern';
+        $('docOpenAll').classList.toggle('is-active', mode === 'all');
         const list = $('docDays');
+        const max = Math.max(1, ...[...days.values()].map(item => item.total));
         list.replaceChildren(...[...days.entries()].sort((left, right) => right[0].localeCompare(left[0])).map(([key, info]) => {
             const item = el('li');
             const button = el('button', 'doc-day');
             button.type = 'button';
             button.dataset.day = key;
             button.classList.toggle('is-active', mode === 'day' && day === key);
-            button.dataset.unread = info.unread ? 'ja' : '';
             const label = el('span', 'doc-day-label');
-            label.append(el('strong', '', key === today() ? 'Heute' : short(key)), el('small', '', key === today() ? short(key) : `${info.total} ${info.total === 1 ? 'Unterlage' : 'Unterlagen'}`));
-            const count = el('span', 'doc-day-count', info.unread ? String(info.unread) : '✓');
-            count.title = info.unread ? `${info.unread} noch nicht gelesen` : 'alles gelesen';
-            button.append(label, count);
-            button.addEventListener('click', () => { mode = 'day'; day = key; $('docDay').value = key; known = null; render(); });
+            label.append(el('strong', '', key === today() ? 'Heute' : short(key)), el('small', '', key === today() ? short(key) : [info.dolmetscher ? `${info.dolmetscher} Ber.` : '', info.arzt ? `${info.arzt} Arzt` : '', info.rezept ? `${info.rezept} Rez.` : '', info.rest ? `${info.rest} So.` : ''].filter(Boolean).join(' · ') || 'nichts'));
+            // Kleiner Balken je Art – so sieht man auf einen Blick, was an dem Tag kam.
+            const bar = el('span', 'doc-day-bar');
+            ['dolmetscher', 'arzt', 'rezept', 'rest'].forEach(kind => { if (!info[kind]) return; const part = el('i', `is-${kind}`); part.style.width = `${Math.max(6, Math.round(info[kind] / max * 100))}%`; part.title = `${info[kind]} ${GROUP_WORD[kind]}`; bar.append(part); });
+            const count = el('span', 'doc-day-count', String(info.total));
+            button.append(label, bar, count);
+            button.addEventListener('click', () => { mode = 'day'; day = key; patient = null; $('docDay').value = key; known = null; render(); });
             item.append(button);
             return item;
         }));
         const askOpen = questions.filter(item => item.doctor_id === profile.id && !questionDone(item)).length;
+        const askAll = questions.filter(item => item.doctor_id === profile.id || isStaff()).length;
         $('docCountAsk').textContent = String(askOpen);
-        $('docCountAskBox').dataset.open = askOpen ? 'ja' : '';
+        $('docCountAsk').hidden = !askOpen;
+        $('docCountAskText').textContent = askOpen ? `${askOpen} ${askOpen === 1 ? 'wartet' : 'warten'} auf Antwort` : askAll ? `${askAll} gestellt · alle beantwortet` : 'noch keine gestellt';
         $('docCountAskBox').classList.toggle('is-active', mode === 'ask');
-        $('docCountUnread').textContent = String(unreadAll.length);
-        $('docCountUnreadBox').dataset.open = unreadAll.length ? 'ja' : '';
-        $('docCountUnreadBox').classList.toggle('is-active', mode === 'open');
+        const todays = all.filter(doc => dayOf(doc) === today());
+        $('docCountReports').textContent = String(todays.filter(doc => group(doc) === 'dolmetscher').length);
+        $('docCountMedical').textContent = String(todays.filter(doc => group(doc) === 'arzt').length);
+        $('docCountOther').textContent = String(todays.filter(doc => ['rezept', 'rest'].includes(group(doc))).length);
+        document.querySelectorAll('[data-today-filter]').forEach(tile => tile.classList.toggle('is-active', mode === 'day' && day === today() && view !== 'live' && (filter === tile.dataset.todayFilter || (tile.dataset.todayFilter === 'rest' && filter === 'rezept'))));
         // PR und Büro: Zähler zu den Terminen von heute
         const liveOn = canLive();
-        $('docCountLiveBox').hidden = $('docCountMissingBox').hidden = !liveOn;
+        $('docLiveTiles').hidden = !liveOn;
         $('docTabs').hidden = !liveOn;
         if (liveOn) {
             const running = liveRunning(liveToday).length; const missing = liveMissing(liveToday).length;
@@ -706,22 +711,56 @@
             $('docTabLive').classList.toggle('is-active', view === 'live' && mode === 'day');
             $('docTabLive').setAttribute('aria-selected', view === 'live' && mode === 'day' ? 'true' : 'false');
         }
+        $('docWho').textContent = [profile.full_name || profile.email || '', profile.role === 'pr' ? 'PR' : profile.role === 'arzt' ? 'Arzt / Praxisteam' : isStaff() ? 'Einsatzleitung' : ''].filter(Boolean).join(' · ');
     }
 
     function currentDocs() {
-        if (mode === 'open') return all.filter(doc => !isRead(doc));
-        if (mode === 'ask') { const ids = new Set(questions.filter(item => item.doctor_id === profile.id || isStaff()).map(item => item.document_id)); return [...all, ...extra].filter(doc => ids.has(doc.id)); }
-        return (inWindow(day) ? all : extra).filter(doc => dayOf(doc) === day);
+        if (mode === 'all') return allDocs();
+        if (mode === 'ask') { const ids = new Set(questions.filter(item => item.doctor_id === profile.id || isStaff()).map(item => item.document_id)); return [...all, ...archive, ...extra].filter(doc => ids.has(doc.id)); }
+        return (inWindow(day) ? all : [...archive, ...extra]).filter(doc => dayOf(doc) === day);
     }
+    const matchesFilter = (doc, key) => key === 'alle' || group(doc) === key;
+
+    // Eine Patientenkarte: Kopf (Name, Akte, Geburtsdatum), darunter die Unterlagen
+    function patientCard(items, { withDay = false, label = '' } = {}) {
+        const first = items[0];
+        const card = el('li', 'doc-patient');
+        card.dataset.patient = patientKey(first);
+        const head = el('div', 'doc-patient-head');
+        const who = el('div', 'doc-patient-who');
+        const avatar = el('span', 'doc-avatar', initialsOf(first.patient_name));
+        avatar.setAttribute('aria-hidden', 'true');
+        who.append(el('strong', '', clean(first.patient_name) || 'Patient ohne Namen'),
+            el('span', '', [clean(first.patient_nr) ? `Akte ${clean(first.patient_nr)}` : 'ohne Aktennummer', clean(first.patient_birth) ? `geb. ${first.patient_birth}` : '', `${items.length} ${items.length === 1 ? 'Unterlage' : 'Unterlagen'}${label}`].filter(Boolean).join(' · ')));
+        const lead = el('div', 'doc-patient-lead');
+        lead.append(avatar, who);
+        head.append(lead);
+        const kinds = el('div', 'doc-patient-kinds');
+        ['dolmetscher', 'arzt', 'rezept', 'rest'].forEach(kind => { const n = items.filter(doc => group(doc) === kind).length; if (n) kinds.append(el('span', `doc-kind is-${kind}`, `${n} ${GROUP_WORD[kind]}${n > 1 && kind === 'dolmetscher' ? 'e' : ''}`)); });
+        head.append(kinds);
+        const openRecord = el('button', 'gate-button doc-record-open', 'Ganze Akte ›');
+        openRecord.type = 'button';
+        openRecord.addEventListener('click', () => openPatient(first));
+        head.append(openRecord);
+        const inner = el('ul', 'doc-entries');
+        items.forEach(doc => inner.append(docEntry(doc, { withDay })));
+        card.append(head, inner);
+        return card;
+    }
+    const byPatient = docs => { const map = new Map(); docs.forEach(doc => { const key = patientKey(doc); if (!map.has(key)) map.set(key, []); map.get(key).push(doc); }); return [...map.values()]; };
 
     function render() {
         renderSide();
+        $('docPatientView').hidden = mode !== 'patient';
+        $('docDayView').hidden = mode === 'patient';
+        if (mode === 'patient') { renderPatient(); tick(); return; }
         const liveView = view === 'live' && mode === 'day' && canLive();
         $('liveFilters').hidden = !liveView;
         $('liveList').hidden = !liveView;
         $('docFilters').hidden = liveView;
         $('docList').hidden = liveView;
         $('docJobQuestions').hidden = true;
+        $('docMoreRow').hidden = true;
         if (liveView) {
             $('docEmpty').hidden = true;
             // Ein anderer Tag gewählt: die Termine dieses Tages eigens holen.
@@ -733,56 +772,192 @@
         const isToday = mode === 'day' && day === today();
         const list = $('docList');
         const needle = fold(search);
-        const visible = docs.filter(doc => (filter === 'alle' || (filter === 'ungelesen' ? !isRead(doc) : group(doc) === filter))
-            && (!needle || fold(`${doc.patient_name} ${doc.patient_nr} ${doc.title} ${doc.doctor} ${doc.uploader_name}`).includes(needle)));
-        const todays = all.filter(doc => dayOf(doc) === today());
-        $('docCountReports').textContent = String(todays.filter(doc => group(doc) === 'dolmetscher').length);
-        $('docCountMedical').textContent = String(todays.filter(doc => group(doc) === 'arzt').length);
-        $('docCountOther').textContent = String(todays.filter(doc => group(doc) === 'rest').length);
-        const unread = docs.filter(doc => !isRead(doc)).length;
-        $('docListTitle').textContent = mode === 'open' ? 'Alles, was noch nicht gelesen ist' : mode === 'ask' ? 'Meine Fragen an die Dolmetscher' : isToday ? 'Heute' : dayLong(day);
-        $('docListSub').textContent = mode === 'open' ? `${docs.length} ${docs.length === 1 ? 'Unterlage' : 'Unterlagen'} der letzten ${WINDOW_DAYS} Tage · nach Patient` : mode === 'ask'
+        const visible = docs.filter(doc => matchesFilter(doc, filter) && (!needle || fold(`${doc.patient_name} ${doc.patient_nr} ${doc.title} ${doc.doctor} ${doc.uploader_name} ${doc.body || ''}`).includes(needle)));
+        $('docListTitle').textContent = mode === 'all' ? 'Alle Tage · Archiv' : mode === 'ask' ? 'Meine Fragen an die Dolmetscher' : isToday ? 'Heute' : dayLong(day);
+        const kindsText = list_ => ['dolmetscher', 'arzt', 'rezept', 'rest'].map(kind => { const n = list_.filter(doc => group(doc) === kind).length; return n ? `${n} ${GROUP_WORD[kind]}${n > 1 && kind === 'dolmetscher' ? 'e' : ''}` : ''; }).filter(Boolean).join(' · ');
+        $('docListSub').textContent = mode === 'all' ? `${docs.length} ${docs.length === 1 ? 'Unterlage' : 'Unterlagen'} · ${kindsText(docs)}${archiveDone ? '' : ' · unten lassen sich ältere Tage nachladen'}` : mode === 'ask'
             ? `${questions.filter(item => !item.answered_at).length} offen · ${questions.filter(item => item.answered_at).length} beantwortet`
-            : `${docs.length} ${docs.length === 1 ? 'Unterlage' : 'Unterlagen'}${docs.length ? ` · ${unread ? `${unread} noch nicht gelesen` : 'alle gelesen'}` : ''}`;
+            : docs.length ? `${docs.length} ${docs.length === 1 ? 'Unterlage' : 'Unterlagen'} · ${kindsText(docs)}` : '';
         $('docEmpty').hidden = visible.length > 0;
-        $('docEmpty').textContent = mode === 'open' ? (docs.length ? 'Dazu gibt es nichts Ungelesenes.' : 'Alles gelesen – nichts offen.') : mode === 'ask' ? 'Du hast noch keine Frage gestellt.' : docs.length ? 'Dazu gibt es an diesem Tag nichts.' : isToday ? 'Heute ist noch nichts hereingekommen.' : `Am ${dayLong(day)} ist nichts hereingekommen.`;
-        // Nach Patient: die neueste Unterlage bestimmt die Reihenfolge – was zuletzt kam, steht oben.
-        const patients = new Map();
-        visible.forEach(doc => { const key = patientKey(doc); if (!patients.has(key)) patients.set(key, []); patients.get(key).push(doc); });
+        $('docEmpty').textContent = mode === 'all' ? 'Dazu gibt es im Archiv nichts.' : mode === 'ask' ? 'Du hast noch keine Frage gestellt.' : docs.length ? 'Dazu gibt es an diesem Tag nichts.' : isToday ? 'Heute ist noch nichts hereingekommen.' : `Am ${dayLong(day)} ist nichts hereingekommen.`;
         if (mode === 'ask') {
             const jobQuestions = questions.filter(item => !item.document_id && item.assignment_id && (item.doctor_id === profile.id || isStaff()));
             $('docJobQuestions').hidden = !jobQuestions.length;
             $('docJobQuestionList').replaceChildren(...jobQuestions.map(item => { const entry = el('li'); entry.append(questionCards([item], { withAbout: true })); return entry; }));
             if (jobQuestions.length && !visible.length) { $('docEmpty').hidden = true; }
         }
-        list.replaceChildren(...[...patients.entries()].map(([key, items]) => {
-            const card = el('li', 'doc-patient');
-            card.dataset.patient = key;
-            const first = items[0];
-            const head = el('div', 'doc-patient-head');
-            const who = el('div', 'doc-patient-who');
-            const open = items.filter(item => !isRead(item)).length;
-            card.dataset.unread = open ? 'ja' : '';
-            const avatar = el('span', 'doc-avatar', clean(first.patient_name).split(/[\s,]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('de-DE') || '?');
-            avatar.setAttribute('aria-hidden', 'true');
-            who.append(el('strong', '', clean(first.patient_name) || 'Patient ohne Namen'),
-                el('span', '', [clean(first.patient_nr) ? `Akte ${clean(first.patient_nr)}` : 'ohne Aktennummer', clean(first.patient_birth) ? `geb. ${first.patient_birth}` : '', `${items.length} ${items.length === 1 ? 'Unterlage' : 'Unterlagen'}${isToday ? ' heute' : ''}`, open ? `${open} ungelesen` : 'alles gelesen'].filter(Boolean).join(' · ')));
-            const lead = el('div', 'doc-patient-lead');
-            lead.append(avatar, who);
-            head.append(lead);
-            if (clean(first.patient_nr)) {
-                const openRecord = el('button', 'gate-button doc-record-open', 'Ganze Akte');
-                openRecord.type = 'button';
-                openRecord.addEventListener('click', () => showRecord(first, openRecord));
-                head.append(openRecord);
-            }
-            const inner = el('ul', 'doc-entries');
-            items.forEach(doc => inner.append(docEntry(doc, { withDay: mode !== 'day' })));
-            card.append(head, inner);
-            return card;
-        }));
+        if (mode === 'all') {
+            // Archiv: nach Tagen, darin nach Patient – das Neueste oben, Tagesüberschriften bleiben beim Scrollen stehen.
+            const days = new Map();
+            visible.forEach(doc => { const key = dayOf(doc); if (!days.has(key)) days.set(key, []); days.get(key).push(doc); });
+            list.replaceChildren(...[...days.entries()].sort((left, right) => right[0].localeCompare(left[0])).flatMap(([key, items]) => {
+                const headRow = el('li', 'doc-day-head');
+                headRow.append(el('strong', '', key === today() ? 'Heute' : dayLong(key)), el('span', '', `${items.length} ${items.length === 1 ? 'Unterlage' : 'Unterlagen'} · ${kindsText(items)}`));
+                return [headRow, ...byPatient(items).map(group_ => patientCard(group_))];
+            }));
+            $('docMoreRow').hidden = false;
+            $('docMore').hidden = archiveDone;
+            $('docMoreInfo').textContent = archiveDone ? 'Das ganze Archiv ist geladen.' : `Geladen bis ${german(archiveFrom || windowStart().toISOString().slice(0, 10))}.`;
+        } else {
+            list.replaceChildren(...byPatient(visible).map(items => patientCard(items, { withDay: mode !== 'day', label: isToday ? ' heute' : '' })));
+        }
         tick();
     }
+
+    // ---------- Patient: die ganze Akte (aus der Suche oder „Ganze Akte“) ----------
+    const PATIENT_FILTER_TEST = { alle: () => true, dolmetscher: doc => group(doc) === 'dolmetscher', arzt: doc => group(doc) === 'arzt', rezept: doc => group(doc) === 'rezept', rest: doc => group(doc) === 'rest' };
+    async function openPatient(doc) {
+        const nr = clean(doc.patient_nr);
+        const name = clean(doc.patient_name);
+        patient = { key: patientKey(doc), nr, name, birth: clean(doc.patient_birth), docs: allDocs().filter(item => patientKey(item) === patientKey(doc)), filter: 'alle', loading: true };
+        mode = 'patient';
+        render();
+        window.scrollTo({ top: 0 });
+        // Die ganze Akte vom Server – alle Jahre, nicht nur das Fenster. Jeder Blick in eine Akte wird festgehalten (tt_doctor_marks).
+        let query = client.from('tt_documents').select('*').is('replaced_by', null).order('date', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(600);
+        query = nr ? query.eq('patient_nr', nr) : query.ilike('patient_name', name);
+        const [result] = await Promise.all([query, client.from('tt_doctor_marks').insert({ action: 'akte', patient_nr: nr })]);
+        if (!patient || patient.key !== patientKey(doc)) return;
+        patient.loading = false;
+        if (result.error) { patient.error = TerminCloud.germanError(result.error); render(); return; }
+        const rows = result.data || [];
+        const known_ = new Set(patient.docs.map(item => item.id));
+        rows.forEach(item => { if (!known_.has(item.id)) patient.docs.push(item); });
+        const ids = patient.docs.map(item => item.id);
+        const markResult = ids.length ? await client.from('tt_doctor_marks').select('*').eq('action', 'gelesen').in('document_id', ids.slice(0, 300)) : { data: [] };
+        if (!markResult.error) marks = [...marks.filter(mark => !ids.includes(mark.document_id)), ...(markResult.data || [])];
+        if (!patient.birth) patient.birth = clean(rows.find(item => clean(item.patient_birth))?.patient_birth);
+        if (!patient.name) patient.name = clean(rows.find(item => clean(item.patient_name))?.patient_name);
+        render();
+    }
+    function renderPatient() {
+        if (!patient) return;
+        $('docPatientAvatar').textContent = initialsOf(patient.name);
+        $('docPatientTitle').textContent = patient.name || 'Patient ohne Namen';
+        const docs = patient.docs.slice().sort((left, right) => String(right.date || dayOf(right)).localeCompare(String(left.date || dayOf(left))) || String(right.created_at).localeCompare(String(left.created_at)));
+        const first = docs.find(doc => clean(doc.date))?.date; const last = docs.slice().reverse().find(doc => clean(doc.date))?.date;
+        $('docPatientSub').textContent = [patient.nr ? `Akte ${patient.nr}` : 'ohne Aktennummer', patient.birth ? `geb. ${patient.birth}` : '', patient.loading ? 'Akte wird geladen …' : `${docs.length} ${docs.length === 1 ? 'Unterlage' : 'Unterlagen'}${docs.length && first && last && first !== last ? ` · ${german(last)} bis ${german(first)}` : ''}`].filter(Boolean).join(' · ');
+        banner(patient.error || '', 'error', $('docPatientStatus'));
+        const tiles = $('docPatientTiles');
+        tiles.replaceChildren(...['dolmetscher', 'arzt', 'rezept', 'rest'].map(kind => { const n = docs.filter(doc => group(doc) === kind).length; const tile = el('button', `doc-tile is-${kind}`); tile.type = 'button'; tile.append(el('b', '', String(n)), el('span', '', kind === 'dolmetscher' ? 'Dolmetscher­berichte' : kind === 'arzt' ? 'Arztberichte' : kind === 'rezept' ? 'Rezepte & Überweisungen' : 'Sonstiges')); tile.classList.toggle('is-active', patient.filter === kind); tile.disabled = !n; tile.addEventListener('click', () => { patient.filter = patient.filter === kind ? 'alle' : kind; renderPatient(); }); return tile; }));
+        document.querySelectorAll('#docPatientFilters .doc-chip').forEach(chip => chip.classList.toggle('is-active', chip.dataset.pfilter === patient.filter));
+        const visible = docs.filter(PATIENT_FILTER_TEST[patient.filter] || PATIENT_FILTER_TEST.alle);
+        $('docPatientEmpty').hidden = visible.length > 0 || patient.loading;
+        $('docPatientEmpty').textContent = docs.length ? 'Dazu gibt es in dieser Akte nichts.' : 'Zu diesem Patienten gibt es noch keine Unterlagen.';
+        // Zeitstrahl: nach Termin-Datum (sonst Upload-Tag), das Neueste oben
+        const days = new Map();
+        visible.forEach(doc => { const key = clean(doc.date) || dayOf(doc); if (!days.has(key)) days.set(key, []); days.get(key).push(doc); });
+        $('docPatientTimeline').replaceChildren(...[...days.entries()].sort((left, right) => right[0].localeCompare(left[0])).map(([key, items]) => {
+            const row = el('li', 'doc-timeline-day');
+            const when = el('div', 'doc-timeline-when');
+            when.append(el('strong', '', new Date(`${key}T12:00:00`).toLocaleDateString('de-DE', { day: '2-digit', month: 'short' })), el('span', '', new Date(`${key}T12:00:00`).toLocaleDateString('de-DE', { year: 'numeric' })), el('small', '', new Date(`${key}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long' })));
+            const list = el('ul', 'doc-entries doc-timeline-entries');
+            items.forEach(doc => list.append(docEntry(doc, { inRecord: true })));
+            row.append(when, list);
+            return row;
+        }));
+    }
+    $('docPatientBack').addEventListener('click', () => { mode = 'day'; patient = null; render(); });
+    document.querySelectorAll('#docPatientFilters .doc-chip').forEach(chip => chip.addEventListener('click', () => { if (!patient) return; patient.filter = chip.dataset.pfilter; renderPatient(); }));
+
+    // ---------- Patientensuche oben: Nummer oder Name, Ergebnisse sofort ----------
+    let searchTimer = 0;
+    let searchServer = [];        // Treffer vom Server (außerhalb des Fensters)
+    function searchResults(text) {
+        const needle = fold(text);
+        const digits = needle.replace(/\D/g, '');
+        if (!needle) return [];
+        const found = new Map();
+        const seen = new Set();
+        [...allDocs(), ...searchServer].forEach(doc => {
+            if (seen.has(doc.id)) return;
+            seen.add(doc.id);
+            const nr = clean(doc.patient_nr); const name = clean(doc.patient_name);
+            const hit = (digits.length >= 2 && nr.startsWith(digits)) || (needle.length >= 2 && fold(name).includes(needle));
+            if (!hit) return;
+            const key = patientKey(doc);
+            if (!found.has(key)) found.set(key, { key, nr, name, birth: clean(doc.patient_birth), count: 0, last: '', doc });
+            const entry = found.get(key);
+            entry.count += 1;
+            const when = clean(doc.date) || dayOf(doc);
+            if (when > entry.last) entry.last = when;
+            if (!entry.birth && clean(doc.patient_birth)) entry.birth = clean(doc.patient_birth);
+        });
+        return [...found.values()].sort((left, right) => (digits && left.nr === digits ? -1 : 0) - (digits && right.nr === digits ? -1 : 0) || right.last.localeCompare(left.last)).slice(0, 12);
+    }
+    function renderSearch() {
+        const box = $('docSearchResults');
+        const text = $('docSearch').value.trim();
+        const results = searchResults(text);
+        $('docSearch').setAttribute('aria-expanded', text.length >= 2 ? 'true' : 'false');
+        box.hidden = text.length < 2;
+        if (text.length < 2) { box.replaceChildren(); return; }
+        box.replaceChildren(...(results.length ? results.map((entry, index) => {
+            const item = el('li', 'doc-search-hit');
+            item.setAttribute('role', 'option');
+            if (index === 0) item.classList.add('is-first');
+            const avatar = el('span', 'doc-avatar', initialsOf(entry.name)); avatar.setAttribute('aria-hidden', 'true');
+            const text_ = el('span', 'doc-search-hit-text');
+            text_.append(el('strong', '', entry.name || 'Patient ohne Namen'), el('small', '', [entry.nr ? `Akte ${entry.nr}` : 'ohne Aktennummer', entry.birth ? `geb. ${entry.birth}` : '', `${entry.count} ${entry.count === 1 ? 'Unterlage' : 'Unterlagen'}`, entry.last ? `zuletzt ${german(entry.last)}` : ''].filter(Boolean).join(' · ')));
+            item.append(avatar, text_, el('span', 'car-card-arrow', '›'));
+            item.addEventListener('mousedown', event => event.preventDefault());
+            item.addEventListener('click', () => { closeSearch(); openPatient(entry.doc); });
+            return item;
+        }) : [el('li', 'doc-search-none', searching ? 'Wird gesucht …' : 'Kein Patient gefunden – Nummer oder Name prüfen.')]));
+    }
+    let searching = false;
+    async function searchOnServer(text) {
+        const needle = text.trim();
+        if (needle.length < 2 || !client) return;
+        searching = true;
+        const digits = needle.replace(/\D/g, '');
+        let query = client.from('tt_documents').select('id, patient_nr, patient_name, patient_birth, date, created_at, kind').is('replaced_by', null).order('created_at', { ascending: false }).limit(200);
+        query = digits.length >= 2 && digits === needle.replace(/\s/g, '') ? query.like('patient_nr', `${digits}%`) : query.ilike('patient_name', `%${needle}%`);
+        const { data, error } = await query;
+        searching = false;
+        if (error || $('docSearch').value.trim() !== needle) return;
+        searchServer = data || [];
+        renderSearch();
+    }
+    function closeSearch() { $('docSearchResults').hidden = true; $('docSearch').setAttribute('aria-expanded', 'false'); }
+    $('docSearch').addEventListener('input', () => {
+        searchServer = [];
+        renderSearch();
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(() => searchOnServer($('docSearch').value), 350);
+    });
+    $('docSearch').addEventListener('focus', () => { if ($('docSearch').value.trim().length >= 2) renderSearch(); });
+    $('docSearch').addEventListener('blur', () => window.setTimeout(closeSearch, 150));
+    $('docSearch').addEventListener('keydown', event => {
+        if (event.key === 'Escape') { $('docSearch').value = ''; closeSearch(); $('docSearch').blur(); }
+        if (event.key === 'Enter') { const first = searchResults($('docSearch').value.trim())[0]; if (first) { closeSearch(); openPatient(first.doc); $('docSearch').blur(); } }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === '/' && !event.ctrlKey && !event.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !document.querySelector('dialog[open]')) { event.preventDefault(); $('docSearch').focus(); $('docSearch').select(); }
+    });
+
+    // Archiv: ältere Unterlagen in Schritten von 90 Tagen nachladen
+    async function loadOlder(button) {
+        if (archiveDone || !client) return;
+        button.disabled = true;
+        const until = new Date(archiveFrom ? `${archiveFrom}T00:00:00` : windowStart());
+        const from = new Date(until); from.setDate(from.getDate() - 90);
+        const { data, error } = await client.from('tt_documents').select('*').is('replaced_by', null).neq('status', 'archiv').gte('created_at', from.toISOString()).lt('created_at', until.toISOString()).order('created_at', { ascending: false }).limit(1500);
+        button.disabled = false;
+        if (error) { banner(TerminCloud.germanError(error), 'error'); return; }
+        const have = new Set(allDocs().map(doc => doc.id));
+        (data || []).forEach(doc => { if (!have.has(doc.id)) archive.push(doc); });
+        archiveFrom = from.toISOString().slice(0, 10);
+        if (!(data || []).length) {
+            // Nichts in diesen 90 Tagen – gibt es überhaupt noch Älteres?
+            const older = await client.from('tt_documents').select('id').is('replaced_by', null).neq('status', 'archiv').lt('created_at', from.toISOString()).limit(1);
+            if (!older.error && !(older.data || []).length) archiveDone = true;
+        }
+        const ids = (data || []).map(doc => doc.id);
+        if (ids.length) { const markResult = await client.from('tt_doctor_marks').select('*').eq('action', 'gelesen').in('document_id', ids.slice(0, 300)); if (!markResult.error) marks = [...marks, ...(markResult.data || []).filter(mark => !marks.some(other => other.id === mark.id))]; }
+        render();
+    }
+    $('docMore').addEventListener('click', () => loadOlder($('docMore')));
 
     const missing = error => /does not exist|schema cache|relation|PGRST205|42P01/i.test(`${error?.code || ''} ${error?.message || ''}`);
     async function load() {
@@ -833,58 +1008,7 @@
         } finally { busy = false; }
     }
 
-    async function markRead(doc, button) {
-        button.disabled = true;
-        const { error } = await client.from('tt_doctor_marks').insert({ action: 'gelesen', document_id: doc.id, patient_nr: clean(doc.patient_nr) });
-        button.disabled = false;
-        if (error) { banner(missing(error) ? 'Dafür fehlt noch ein Datenbank-Update (Update 34).' : TerminCloud.germanError(error), 'error'); return; }
-        await load();
-    }
-    async function unmark(mark, button) {
-        if (!(await ask('Den Haken „Gelesen“ zurücknehmen?', 'Zurücknehmen'))) return;
-        button.disabled = true;
-        const { error } = await client.from('tt_doctor_marks').delete().eq('id', mark.id);
-        button.disabled = false;
-        if (error) { banner(TerminCloud.germanError(error), 'error'); return; }
-        await load();
-    }
-
-    // ---------- Ganze Akte ----------
-    async function showRecord(doc, button) {
-        const nr = clean(doc.patient_nr);
-        const dialog = $('docRecord');
-        $('docRecordTitle').textContent = clean(doc.patient_name) || 'Patient';
-        $('docRecordSub').textContent = [`Akte ${nr}`, clean(doc.patient_birth) ? `geb. ${doc.patient_birth}` : ''].filter(Boolean).join(' · ');
-        $('docRecordBody').replaceChildren(el('p', 'doc-from', 'Die Akte wird geladen …'));
-        banner('', 'info', $('docRecordStatus'));
-        dialog.showModal();
-        button.disabled = true;
-        const [result] = await Promise.all([
-            client.from('tt_documents').select('*').eq('patient_nr', nr).is('replaced_by', null).order('date', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(400),
-            client.from('tt_doctor_marks').insert({ action: 'akte', patient_nr: nr })       // Jeder Blick in eine Akte wird festgehalten.
-        ]);
-        button.disabled = false;
-        if (result.error) { banner(TerminCloud.germanError(result.error), 'error', $('docRecordStatus')); return; }
-        const rows = result.data || [];
-        const ids = rows.map(item => item.id);
-        const markResult = ids.length ? await client.from('tt_doctor_marks').select('*').eq('action', 'gelesen').in('document_id', ids.slice(0, 200)) : { data: [] };
-        if (!markResult.error) marks = [...marks.filter(mark => !ids.includes(mark.document_id)), ...(markResult.data || [])];
-        $('docRecordSub').textContent += ` · ${rows.length} ${rows.length === 1 ? 'Unterlage' : 'Unterlagen'}`;
-        if (!rows.length) { $('docRecordBody').replaceChildren(el('p', 'doc-from', 'Zu diesem Patienten gibt es noch keine Unterlagen.')); return; }
-        const groups = [['dolmetscher', 'Dolmetscherberichte'], ['arzt', 'Arztberichte und Befunde'], ['rest', 'Rezepte, Überweisungen, Sonstiges']];
-        const body = $('docRecordBody');
-        body.replaceChildren();
-        groups.forEach(([key, label]) => {
-            const items = rows.filter(item => group(item) === key);
-            if (!items.length) return;
-            body.append(el('h3', 'doc-record-group', `${label} (${items.length})`));
-            const list = el('ul', 'doc-entries');
-            items.forEach(item => list.append(docEntry(item, { inRecord: true })));
-            body.append(list);
-        });
-    }
     $('docRecordClose').addEventListener('click', () => $('docRecord').close());
-    $('docRecord').addEventListener('close', () => render());
 
     async function start() {
         if (!client) { show('auth'); $('docAuthStatus').textContent = 'Die Verbindung zur Datenbank konnte nicht geladen werden. Bitte das Internet prüfen und die Seite neu laden.'; return; }
@@ -892,9 +1016,11 @@
         if (!profile) { show('auth'); return; }
         if (!canSee(profile)) {
             show('auth');
-            $('docAuthStatus').textContent = profile.active ? 'Dieses Konto ist nicht für die Berichte-Anzeige freigegeben. Bitte die Einsatzleitung fragen.' : 'Dieses Konto ist noch nicht freigeschaltet. Bitte die Einsatzleitung fragen.';
+            showAuthTab('signin');
+            $('docAuthStatus').textContent = profile.active ? 'Dieses Konto ist nicht für die Berichte-Anzeige freigegeben. Bitte die Einsatzleitung fragen.' : 'Dein Zugang ist beantragt und wird von der Einsatzleitung freigeschaltet – danach kannst du dich hier anmelden.';
             return;
         }
+        archive = []; archiveFrom = null; archiveDone = false; patient = null; searchServer = [];
         day = today();
         mode = 'day';
         view = profile.role === 'pr' ? 'live' : 'docs';
@@ -918,33 +1044,64 @@
             await start();
         } catch (error) { status.textContent = error.message || 'Die Anmeldung hat nicht geklappt.'; }
     });
+    // R111: Zugang beantragen – Ärztin, Arzt oder Praxisteam. Das Konto entsteht als „Arzt“ (ohne Freischaltung); die Einsatzleitung
+    // schaltet unter „Team“ frei. Metadaten: requested_role 'arzt', Funktion und Praxis landen im Profil (Update 68).
+    const showAuthTab = tab => {
+        $('docSignIn').hidden = tab !== 'signin';
+        $('docSignUp').hidden = tab !== 'signup';
+        $('docTabSignIn').classList.toggle('is-active', tab === 'signin'); $('docTabSignIn').setAttribute('aria-selected', tab === 'signin' ? 'true' : 'false');
+        $('docTabSignUp').classList.toggle('is-active', tab === 'signup'); $('docTabSignUp').setAttribute('aria-selected', tab === 'signup' ? 'true' : 'false');
+    };
+    $('docTabSignIn').addEventListener('click', () => showAuthTab('signin'));
+    $('docTabSignUp').addEventListener('click', () => { showAuthTab('signup'); $('docSignUpName').focus(); });
+    $('docSignUp').addEventListener('submit', async event => {
+        event.preventDefault();
+        const status = $('docSignUpStatus');
+        const name = $('docSignUpName').value.replace(/\s+/g, ' ').trim();
+        const email = $('docSignUpEmail').value.trim();
+        const password = $('docSignUpPassword').value;
+        if (name.length < 3) { status.textContent = 'Bitte den Namen eintragen.'; $('docSignUpName').focus(); return; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { status.textContent = 'Bitte eine gültige E-Mail-Adresse eintragen.'; $('docSignUpEmail').focus(); return; }
+        if (password.length < 8) { status.textContent = 'Das Passwort braucht mindestens 8 Zeichen.'; $('docSignUpPassword').focus(); return; }
+        status.textContent = 'Antrag wird gesendet …';
+        const button = $('docSignUp').querySelector('button[type=submit]');
+        button.disabled = true;
+        try {
+            const { error } = await client.auth.signUp({ email, password, options: { data: { full_name: name, phone: $('docSignUpPhone').value.trim(), requested_role: 'arzt', job_title: $('docSignUpFunction').value, practice: $('docSignUpPractice').value.trim(), employment: 'temporär', gender: '' } } });
+            if (error) throw error;
+            $('docSignUpPassword').value = '';
+            status.textContent = '';
+            // Ist die Sitzung gleich da (ohne E-Mail-Bestätigung), zeigt start() den Hinweis „beantragt“; sonst hier.
+            await start();
+            if (!$('docAuth').hidden) { showAuthTab('signin'); $('docAuthStatus').textContent = 'Dein Zugang ist beantragt. Die Einsatzleitung schaltet ihn frei – danach meldest du dich hier mit E-Mail und Passwort an.'; }
+        } catch (error) {
+            status.textContent = /already registered|already exists|User already/i.test(error.message || '') ? 'Mit dieser E-Mail gibt es schon ein Konto – bitte unter „Anmelden“ einloggen.' : (TerminCloud.germanError(error) || error.message || 'Der Antrag hat nicht geklappt.');
+        } finally { button.disabled = false; }
+    });
     $('docSignOut').addEventListener('click', async () => {
         if (!(await ask('Abmelden?', 'Abmelden'))) return;
         await TerminCloud.signOut();
         profile = null; all = []; extra = []; marks = []; questions = []; live = []; liveToday = [];
         show('auth');
     });
-    $('docDay').addEventListener('change', () => { day = $('docDay').value || today(); mode = 'day'; known = null; load(); });
-    $('docOpenAll').addEventListener('click', () => { mode = mode === 'open' ? 'day' : 'open'; render(); });
-    $('docCountUnreadBox').addEventListener('click', () => { mode = mode === 'open' ? 'day' : 'open'; render(); });
-    $('docCountAskBox').addEventListener('click', () => { mode = mode === 'ask' ? 'day' : 'ask'; render(); });
+    $('docDay').addEventListener('change', () => { day = $('docDay').value || today(); mode = 'day'; patient = null; known = null; load(); });
+    $('docOpenAll').addEventListener('click', () => { mode = mode === 'all' ? 'day' : 'all'; patient = null; render(); if (mode === 'all' && !archive.length && !archiveDone) loadOlder($('docMore')); });
+    $('docCountAskBox').addEventListener('click', () => { mode = mode === 'ask' ? 'day' : 'ask'; patient = null; render(); });
+    document.querySelectorAll('[data-today-filter]').forEach(tile => tile.addEventListener('click', () => { const key = tile.dataset.todayFilter; view = 'docs'; mode = 'day'; patient = null; if (day !== today()) { day = today(); $('docDay').value = day; known = null; } setFilter(filter === key && day === today() ? 'alle' : key); render(); }));
     // Wer ist wo (PR und Büro)
     const setLiveFilter = key => { liveFilter = key; document.querySelectorAll('#liveFilters .doc-chip').forEach(chip => chip.classList.toggle('is-active', chip.dataset.live === key)); };
-    const goLive = (filterKey = null) => { view = 'live'; mode = 'day'; if (filterKey) setLiveFilter(filterKey); if (day !== today() && filterKey) { day = today(); $('docDay').value = day; known = null; load(); } render(); };
+    const goLive = (filterKey = null) => { view = 'live'; mode = 'day'; patient = null; if (filterKey) setLiveFilter(filterKey); if (day !== today() && filterKey) { day = today(); $('docDay').value = day; known = null; load(); } render(); };
     $('docTabLive').addEventListener('click', () => goLive());
-    $('docTabDocs').addEventListener('click', () => { view = 'docs'; mode = 'day'; render(); });
+    $('docTabDocs').addEventListener('click', () => { view = 'docs'; mode = 'day'; patient = null; render(); });
     $('docCountLiveBox').addEventListener('click', () => goLive('unterwegs'));
     $('docCountMissingBox').addEventListener('click', () => goLive('ohne'));
     document.querySelectorAll('#liveFilters .doc-chip').forEach(chip => chip.addEventListener('click', () => { setLiveFilter(chip.dataset.live); render(); }));
     $('liveSearch').addEventListener('input', () => { liveSearch = $('liveSearch').value; render(); });
     $('docFull').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => null); });
     document.addEventListener('fullscreenchange', () => { $('docFull').textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild'; });
-    document.querySelectorAll('#docFilters .doc-chip').forEach(chip => chip.addEventListener('click', () => {
-        filter = chip.dataset.filter;
-        document.querySelectorAll('#docFilters .doc-chip').forEach(other => other.classList.toggle('is-active', other === chip));
-        render();
-    }));
-    $('docSearch').addEventListener('input', () => { search = $('docSearch').value; render(); });
+    const setFilter = key => { filter = key; document.querySelectorAll('#docFilters .doc-chip').forEach(other => other.classList.toggle('is-active', other.dataset.filter === key)); };
+    document.querySelectorAll('#docFilters .doc-chip').forEach(chip => chip.addEventListener('click', () => { setFilter(chip.dataset.filter); render(); }));
+    $('docListSearch').addEventListener('input', () => { search = $('docListSearch').value; render(); });
 
     window.setInterval(tick, 1000);
     let shownToday = '';
@@ -954,9 +1111,9 @@
         if (shownToday && shownToday !== now && day === shownToday) { day = now; $('docDay').value = now; known = null; }
         shownToday = now;
         $('docDay').max = now;
-        if (!$('docRecord').open && !$('docAsk').open) load();
+        if (!$('docRecord').open && !$('docAsk').open && mode !== 'patient') load();
     }, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-    window.ArztApp = { state: () => ({ day, mode, view, docs: currentDocs(), all, marks, questions, live, liveToday, phones, profile }), load, openPhones };
+    window.ArztApp = { state: () => ({ day, mode, view, docs: currentDocs(), all, archive, marks, questions, live, liveToday, phones, profile, patient }), load, openPhones, openPatient };
     start();
 })();
