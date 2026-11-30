@@ -289,3 +289,6 @@
   .doc-phone-call, .doc-phone-copy { flex: 1 1 auto; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .doc-phone-more { animation: none; } .doc-phone-mark { transition: none; } }
+
+/* R112: Notfall am Bericht */
+.doc-note.doc-emergency { justify-self: start; padding: 4px 12px; border-radius: 999px; background: #fde4e4; color: #9b1c1c; font-weight: 850; }

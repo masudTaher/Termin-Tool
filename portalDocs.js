@@ -1037,7 +1037,9 @@ window.PortalDocs = (function () {
         const companion = reportCompanionName();
         const facts = [...(companion ? [['Bericht für', `Begleitperson: ${companion}`]] : []),
             [companion ? 'Hauptpatient/in' : 'Patient/in', source.patientName], ['Patientennummer', source.patientNr], ['Arzt / Praxis', source.doctor],
-            ['Termin', [dayText(source.date), source.time ? `${source.time} Uhr` : ''].filter(Boolean).join(' · ')], ['Bericht vom', dayText(today())]];
+            ['Termin', [dayText(source.date), source.time ? `${source.time} Uhr` : ''].filter(Boolean).join(' · ')],
+            ...(source.emergency ? [['Notfall', `${source.emergencyFrom}–${source.emergencyTo} Uhr – zählt komplett als Einsatz`]] : source.manual ? [['Hinweis', 'Termin ohne Auftrag in der App – selbst eingetragen']] : []),
+            ['Bericht vom', dayText(today())]];
         $('reportFacts').replaceChildren(...facts.filter(row => row[1]).flatMap(([term, value]) => [el('dt', '', term), el('dd', '', value)]));
     }
     function pickReportFor(value) {
@@ -1096,6 +1098,7 @@ window.PortalDocs = (function () {
         reportExisting = null;
         $('reportPick').hidden = false;
         $('reportForm').hidden = true;
+        $('reportManualForm').hidden = true;
         const jobs = reportJobs();
         $('reportNoJobs').hidden = jobs.length > 0;
         $('reportJobList').replaceChildren(...jobs.map(job => {
@@ -1126,10 +1129,11 @@ window.PortalDocs = (function () {
         return { assignmentId: item.assignment_id || null, appointmentId: item.appointment_id || null, date: item.date || String(item.created_at || '').slice(0, 10), time: '',
             patientNr: String(item.patient_nr || '').trim(), patientName: String(item.patient_name || '').trim(), patientBirth: String(item.patient_birth || '').trim(), doctor: String(item.doctor || '').trim(), title: '' };
     }
-    function openReportFor(job, existingDocument = null) {
+    function openReportFor(job, existingDocument = null, manualSource = null) {
         const profile = core.profile();
-        reportSource = job ? sourceOf(job) : sourceOfDocument(existingDocument);
-        reportExisting = existingDocument || reportOf(job.id);
+        reportSource = manualSource || (job ? sourceOf(job) : sourceOfDocument(existingDocument));
+        reportExisting = existingDocument || (job ? reportOf(job.id) : null);
+        $('reportManualForm').hidden = true;
         // Bearbeiten geht immer. War der Bericht schon geprüft, bekommt ihn das Büro danach noch einmal als „neu“.
         const checked = Boolean(reportExisting && reportExisting.status !== 'neu');
         const locked = false;
@@ -1170,6 +1174,31 @@ window.PortalDocs = (function () {
         if (open.length === 1 && reportJobs().length === 1) openReportFor(open[0]);
     }
     $('reportOther').addEventListener('click', renderReportPick);
+    // R112: Termin nicht in der App – Patient selbst eintippen; war es ein Notfall, mit Uhrzeiten (zählt komplett als Einsatz).
+    $('reportManualOpen').addEventListener('click', () => {
+        const form = $('reportManualForm');
+        form.hidden = false;
+        $('reportManualDate').value = $('reportManualDate').value || today();
+        $('reportManualDate').max = today();
+        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        $('reportManualName').focus({ preventScroll: true });
+    });
+    const emergencyOn = () => $('reportEmergency').checked;
+    $('reportEmergency').addEventListener('change', () => { $('reportEmergencyTimes').hidden = !emergencyOn(); $('reportEmergencyHint').hidden = !emergencyOn(); if (emergencyOn()) $('reportEmergencyFrom').focus({ preventScroll: true }); });
+    $('reportManualForm').addEventListener('submit', event => {
+        event.preventDefault();
+        const name = $('reportManualName').value.replace(/\s+/g, ' ').trim();
+        const date = $('reportManualDate').value;
+        if (!name) { toast('Bitte trag den Namen des Patienten ein.', 'error', '#reportManualName'); return; }
+        if (!date || date > today()) { toast('Bitte das Datum des Termins eintragen (heute oder früher).', 'error', '#reportManualDate'); return; }
+        const emergency = emergencyOn();
+        const from = $('reportEmergencyFrom').value, to = $('reportEmergencyTo').value;
+        if (emergency && (!from || !to)) { toast('Bitte trag beim Notfall ein, von wann bis wann du im Einsatz warst.', 'error', '#reportEmergencyFrom'); return; }
+        if (emergency && to <= from) { toast('Das Ende muss nach dem Beginn liegen.', 'error', '#reportEmergencyTo'); return; }
+        const source = { assignmentId: null, appointmentId: null, date, time: emergency ? from : '', patientNr: $('reportManualNr').value.trim(), patientName: name, patientBirth: '',
+            doctor: $('reportManualDoctor').value.replace(/\s+/g, ' ').trim(), title: emergency ? 'Notfall' : 'Termin ohne Auftrag', manual: true, emergency, emergencyFrom: emergency ? from : '', emergencyTo: emergency ? to : '' };
+        openReportFor(null, null, source);
+    });
     $('reportPrint')?.addEventListener('click', () => { if (reportExisting) openReportPdf({ ...reportExisting, body: $('reportBody').value.trim() || reportExisting.body }, $('reportPrint')); });
     $('reportWord')?.addEventListener('click', () => { if (reportExisting) saveReportWord({ ...reportExisting, body: $('reportBody').value.trim() || reportExisting.body }, $('reportWord')); });
     ['reportBody', 'reportNextDate', 'reportNextTime'].forEach(id => $(id).addEventListener('input', writeDraft));
@@ -1205,11 +1234,29 @@ window.PortalDocs = (function () {
                 if (changed.error && /edited_at/i.test(changed.error.message || '')) changed = await client.from('tt_documents').update(reportExisting.status === 'neu' ? fields : again).eq('id', reportExisting.id).select('id');
                 if (!changed.error && !(changed.data || []).length) throw new Error('Dieser Bericht ist nicht (mehr) zum Bearbeiten freigegeben – bitte „Korrektur anfragen“ in der Liste.');
             }
-            const insertRow = { ...fields, kind: REPORT_KIND, pages: 0, assignment_id: source.assignmentId || null, appointment_id: source.appointmentId || null,
+            // R112: Notfall (Termin ohne Auftrag) – steht am Bericht mit Uhrzeiten; ohne Update 67 als erste Zeile im Text.
+            const emergencyFields = source.emergency ? { emergency: true, emergency_from: source.emergencyFrom, emergency_to: source.emergencyTo } : {};
+            const withoutEmergency = row => { const { emergency, emergency_from, emergency_to, ...rest } = row; return source.emergency ? { ...rest, body: `NOTFALL ${source.emergencyFrom}–${source.emergencyTo} Uhr\n\n${rest.body}` } : rest; };
+            const missingEmergency = error => /emergency/i.test(String(error?.message || ''));
+            const insertRow = { ...fields, ...emergencyFields, kind: REPORT_KIND, pages: 0, assignment_id: source.assignmentId || null, appointment_id: source.appointmentId || null,
                 uploader_id: profile.id, uploader_name: profile.full_name || profile.email || '', ...ARCHIVED };
             let result = reportExisting ? changed : await client.from('tt_documents').insert(insertRow);
-            if (!reportExisting && result.error && missingColumn(result.error)) result = await client.from('tt_documents').insert(withoutColumn(insertRow));
+            if (!reportExisting && result.error && missingEmergency(result.error)) result = await client.from('tt_documents').insert(withoutEmergency(insertRow));
+            if (!reportExisting && result.error && missingColumn(result.error)) result = await client.from('tt_documents').insert(withoutColumn(withoutEmergency(insertRow)));
             if (result.error) throw result.error;
+            // Notfall: der Einsatz zählt komplett – Festangestellte als Überstunden, Temporäre als gemeldeter Arbeitstag. Das Büro bestätigt wie gewohnt.
+            if (!reportExisting && source.emergency) {
+                const label = `Notfall · ${source.patientName}${source.doctor ? ` · ${source.doctor}` : ''}`;
+                const minutes = (a, b) => { const [h1, m1] = a.split(':').map(Number); const [h2, m2] = b.split(':').map(Number); return Math.max(0, (h2 * 60 + m2) - (h1 * 60 + m1)); };
+                try {
+                    if (core.isFest()) {
+                        await client.from('tt_overtime').insert({ profile_id: profile.id, person_name: profile.full_name || profile.email, date: source.date, start_time: source.emergencyFrom, end_time: source.emergencyTo,
+                            minutes_before: 0, minutes_after: minutes(source.emergencyFrom, source.emergencyTo), assignment_id: null, appointment: label, note: `Notfall ${source.emergencyFrom}–${source.emergencyTo} Uhr – ganze Zeit zählt (aus dem Bericht)`, status: 'eingereicht' });
+                    } else {
+                        await client.from('tt_extra_days').insert({ date: source.date, note: `${label} · ${source.emergencyFrom}–${source.emergencyTo} Uhr (aus dem Bericht)` });
+                    }
+                } catch (error) { /* schon eingetragen oder ohne Update – der Notfall steht trotzdem am Bericht */ }
+            }
             try { localStorage.removeItem(draftKey()); } catch (error) { /* kein Entwurf gespeichert */ }
             const updated = Boolean(reportExisting);
             await load();

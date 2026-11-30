@@ -22,7 +22,7 @@
     // Geladen wird ohne den erkannten Text (text_content): Mit ganzen Papierakten wäre er für alle Unterlagen zusammen zu groß –
     // die Suche im Text läuft dann in der Datenbank (Update 29). Kennt die Datenbank die Spalten der Papierakte noch nicht,
     // wird wie früher alles geladen (fullText) und hier auf der Seite gesucht.
-    const COLUMNS = 'id, created_at, patient_nr, patient_name, patient_birth, date, doctor, appointment_id, assignment_id, kind, note, body, pages, file_path, file_bytes, warnings, uploader_id, uploader_name, status, checked_at, checked_by, forwarded_at, forwarded_to, forwarded_by, replaced_by, edited_at, title, specialty, import_id, original_path, enhanced_at, companion_name, edit_requested_at, edit_request_note, edit_decision, edit_decided_by, edit_allowed_until, edit_allowed_by';
+    const COLUMNS = 'id, created_at, patient_nr, patient_name, patient_birth, date, doctor, appointment_id, assignment_id, kind, note, body, pages, file_path, file_bytes, warnings, uploader_id, uploader_name, status, checked_at, checked_by, forwarded_at, forwarded_to, forwarded_by, replaced_by, edited_at, title, specialty, import_id, original_path, enhanced_at, companion_name, edit_requested_at, edit_request_note, edit_decision, edit_decided_by, edit_allowed_until, edit_allowed_by, emergency, emergency_from, emergency_to';
     const EDIT_COLUMNS = ', edit_requested_at, edit_request_note, edit_decision, edit_decided_by, edit_allowed_until, edit_allowed_by';
     const ORDER_KEY = 'terminTool.akte.order';
     const HANDOVER_KEY = 'terminTool.akte.patient';      // Übergabe an „Papierakte einlesen“ (bleibt in diesem Tab, steht nicht in der Adresse)
@@ -128,7 +128,8 @@
     // ---------- Laden ----------
     // Alle Unterlagen, neueste zuerst – in Blöcken, weil die Datenbank höchstens 1000 Zeilen auf einmal liefert.
     async function loadDocuments() {
-        for (const columns of [COLUMNS, COLUMNS.replace(EDIT_COLUMNS, ''), COLUMNS.replace(EDIT_COLUMNS, '').replace(', companion_name', ''), '*']) {   // ohne Update 61 fehlen edit_*, ohne 55 companion_name
+        const EMERGENCY_COLUMNS = ', emergency, emergency_from, emergency_to';
+        for (const columns of [COLUMNS, COLUMNS.replace(EMERGENCY_COLUMNS, ''), COLUMNS.replace(EMERGENCY_COLUMNS, '').replace(EDIT_COLUMNS, ''), COLUMNS.replace(EMERGENCY_COLUMNS, '').replace(EDIT_COLUMNS, '').replace(', companion_name', ''), '*']) {   // ohne Update 67 fehlen emergency_*, ohne 61 edit_*, ohne 55 companion_name
             const rows = [];
             let failed = null;
             for (let from = 0; ; from += PAGE_SIZE) {
@@ -412,6 +413,7 @@
             doc.pages ? plural(doc.pages, 'Seite', 'Seiten') : ''
         ].filter(Boolean).join(' · ')));
         if (clean(doc.companion_name)) meta.append(el('span', 'doc-companion', `Für Begleitperson: ${clean(doc.companion_name)} – nicht für ${clean(doc.patient_name) || 'den Patienten'} selbst`));
+        if (doc.emergency) meta.append(el('span', 'doc-emergency', `Notfall · ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr · Termin ohne Auftrag, zählt komplett`));   // R112
         if (isReport(doc) && clean(doc.body)) meta.append(el('span', 'doc-note', excerpt(doc.body, 200)));
         if (clean(doc.note)) meta.append(el('span', 'doc-note', clean(doc.note).startsWith('Nächster Termin: ') ? clean(doc.note) : `Hinweis: ${clean(doc.note)}`));
         const warnings = (Array.isArray(doc.warnings) ? doc.warnings : []).map(clean).filter(Boolean);
@@ -787,7 +789,7 @@
                 ...visitsShown.map(visit => ({ day: visit.date, kind: 'Termin', tab: 'termine', text: [visitTime(visit.record) ? `${visitTime(visit.record)} Uhr` : '', clean(visit.record['Arzt Nr::Name']), clean(visit.record['Übersetzer']) ? `mit ${clean(visit.record['Übersetzer'])}` : ''].filter(Boolean).join(' · ') })),
                 ...reported.map(item => ({ day: item.date, kind: 'Neuer Termin', tab: 'termine', text: [clean(item.time) ? `${clean(item.time).slice(0, 5)} Uhr` : '', clean(item.place), clean(item.description)].filter(Boolean).join(' · ') })),
                 ...[...patient.documents, ...reports].filter(docOk).map(doc => ({ day: docDay(doc), kind: docTitle(doc), tab: isReport(doc) ? 'berichte' : TYPE_TABS.arzt.test(doc) ? 'arzt' : isBild(doc) ? 'bild' : isBefund(doc) ? 'befunde' : TYPE_TABS.rezepte.test(doc) ? 'rezepte' : TYPE_TABS.ueberweisung.test(doc) ? 'ueberweisung' : isKosten(doc) ? 'kosten' : 'sonstiges',
-                    text: [clean(doc.companion_name) ? `für Begleitperson ${clean(doc.companion_name)}` : '', lower(docTitle(doc)).includes(lower(doc.doctor)) ? '' : clean(doc.doctor), isReport(doc) ? excerpt(doc.body, 90) : clean(doc.note), isImported(doc) ? 'aus der Papierakte' : `von ${clean(doc.uploader_name) || 'unbekannt'}`].filter(Boolean).join(' · '), status: doc.status, doc }))
+                    text: [doc.emergency ? `NOTFALL ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr` : '', clean(doc.companion_name) ? `für Begleitperson ${clean(doc.companion_name)}` : '', lower(docTitle(doc)).includes(lower(doc.doctor)) ? '' : clean(doc.doctor), isReport(doc) ? excerpt(doc.body, 90) : clean(doc.note), isImported(doc) ? 'aus der Papierakte' : `von ${clean(doc.uploader_name) || 'unbekannt'}`].filter(Boolean).join(' · '), status: doc.status, doc }))
             ].sort((left, right) => String(right.day).localeCompare(String(left.day)));
             if (chartVisits == null) body.append(el('p', 'field-hint', 'Termine werden geladen …'));
             if (!events.length && chartVisits != null) body.append(el('p', 'directory-empty', filtering ? 'Nichts passt zu Suche oder Zeitraum.' : 'In dieser Akte steht noch nichts.'));
@@ -1371,6 +1373,7 @@
     const reportRows = doc => forAppointment(doc) ? [
         // R88: Bericht für eine Begleitperson – sie läuft unter der Aktennummer des Hauptpatienten mit.
         ...(clean(doc.companion_name) ? [['Bericht für', `Begleitperson: ${clean(doc.companion_name)}`]] : []),
+        ...(doc.emergency ? [['Notfall', `${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr – Termin ohne Auftrag, zählt komplett`]] : []),
         [clean(doc.companion_name) ? 'Hauptpatient/in' : 'Patient/in', clean(doc.patient_name)],
         ['Patientennummer', clean(doc.patient_nr)],
         ['Geburtsdatum', clean(doc.patient_birth)],

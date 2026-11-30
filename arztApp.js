@@ -337,6 +337,7 @@
         const body = el('div', 'doc-entry-body');
         // R88: Bericht für eine Begleitperson des Patienten (läuft unter dessen Aktennummer mit)
         if (clean(doc.companion_name)) body.append(el('p', 'doc-note doc-companion', `Für Begleitperson: ${clean(doc.companion_name)} – nicht für ${clean(doc.patient_name) || 'den Patienten'} selbst`));
+        if (doc.emergency) body.append(el('p', 'doc-note doc-emergency', `Notfall · ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr · Termin ohne Auftrag`));   // R112
         const text = clean(doc.body) ? String(doc.body).trim() : '';
         if (text) {
             const paragraph = el('p', 'doc-text', text);

@@ -3651,3 +3651,13 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .sheet-foot { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .sheet-sum { margin: 0; font-weight: 700; }
 @media (max-width: 480px) { .sheet-receipt-fields { grid-template-columns: 1fr; } .sheet-page { grid-template-columns: 48px minmax(0, 1fr); } .sheet-page-remove { grid-column: 2; justify-self: start; } }
+
+/* R112: Bericht ohne Auftrag + Notfall */
+.report-manual { margin-top: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.report-emergency { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid #f1b5ae; border-radius: 12px; background: #fff5f3; }
+:root[data-theme="dark"] .report-emergency { background: rgba(214, 69, 69, .12); }
+.report-emergency legend { padding: 0 6px; color: #b42318; font-weight: 800; }
+.report-emergency .check-row { margin-top: 4px; }
+.report-emergency .check-row span { display: grid; gap: 2px; }
+.report-emergency .check-row small { color: var(--muted); font-weight: 500; }
+.doc-emergency { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #fde4e4; color: #9b1c1c; font-weight: 800; }
