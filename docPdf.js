@@ -690,7 +690,7 @@ window.DocPdf = (function () {
     // items: [{ label, lines: [..], bytes (ArrayBuffer), contentType }] – jeder Beleg als PDF (alle Seiten) oder Foto (eine Seite).
     // Oben auf jeder Belegseite steht, wozu sie gehört. Was sich nicht öffnen lässt, bekommt eine Hinweisseite statt zu fehlen.
     async function bundle(options) {
-        const { title, subtitle, rows, total, items, ...details } = options || {};
+        const { title, subtitle, rows, total, items, pagesNote, ...details } = options || {};
         await ready();
         const P = window.PDFLib;
         const pdf = await P.PDFDocument.create();
@@ -720,7 +720,7 @@ window.DocPdf = (function () {
         rule(page, y + 2);
         if (total) line(['', '', '', total, ''], bold, 10.5, INK);
         y -= 10;
-        put(page, regular, show(`${(items || []).length} ${(items || []).length === 1 ? 'Beleg' : 'Belege'} auf den folgenden Seiten. Jede Seite trägt oben Datum, Ort und Betrag.`), MARGIN, y - 10, 9.5, GREY);
+        put(page, regular, show(pagesNote || `${(items || []).length} ${(items || []).length === 1 ? 'Beleg' : 'Belege'} auf den folgenden Seiten. Jede Seite trägt oben Datum, Ort und Betrag.`), MARGIN, y - 10, 9.5, GREY);
         // Die Belege: PDF-Seiten werden übernommen, Fotos eingebettet – jeweils mit Kopfzeile.
         const header = (target, text) => { put(target, bold, wrapShort(show(text), bold, 9, width, 1)[0] || '', MARGIN, A4[1] - 38, 9, INK); rule(target, A4[1] - 46); };
         for (const item of items || []) {

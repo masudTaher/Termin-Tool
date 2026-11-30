@@ -4543,7 +4543,8 @@ if (!window.TerminContact) {
         profile: () => profile, jobs: () => jobsData, view: () => currentView,
         isFest: () => isFest(), refreshWorkdays: () => loadWorkdays(), refreshAccount: () => renderAccount(),
         setProfile: fields => { if (profile) Object.assign(profile, fields); },
-        lastError: () => lastErrorText
+        lastError: () => lastErrorText,
+        refreshReceipts: () => loadReceipts()          // R110: nach dem Belegblatt
     };
     window.dispatchEvent(new CustomEvent('portalcore-ready'));
 

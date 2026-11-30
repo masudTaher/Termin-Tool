@@ -3615,3 +3615,39 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .special-quick input, .special-quick select { width: 100%; margin-bottom: 8px; }
 .special-quick .field-label { display: block; margin: 6px 0 3px; font-size: .82rem; font-weight: 600; }
 @media (max-width: 760px) { .pay-calendar-day { min-height: 36px; font-size: .78rem; } }
+
+/* Belegblatt (R110): Parkbelege auf weißem Papier, einmal gescannt */
+.sheet-open-box { display: grid; gap: 6px; margin: 4px 0 12px; }
+.sheet-open-button { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.sheet-dialog { width: min(96vw, 720px); max-height: calc(100vh - 24px); overflow: auto; padding: 18px 18px 22px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.sheet-head h2 { margin: 0; font-size: 1.3rem; }
+.sheet-hint { margin: 0 0 10px; line-height: 1.45; }
+.sheet-dialog select { width: 100%; margin-bottom: 10px; }
+.sheet-capture { margin: 6px 0 14px; }
+.sheet-pages { display: grid; gap: 8px; margin: 6px 0 10px; padding: 0; list-style: none; }
+.sheet-page { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2, var(--surface)); }
+.sheet-page[data-state="fehler"] { border-color: #f0a0a0; }
+.sheet-page-thumb { display: grid; width: 56px; height: 72px; place-items: center; overflow: hidden; border-radius: 8px; background: #e9eef4; }
+.sheet-page-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.sheet-page-text { display: grid; gap: 2px; min-width: 0; }
+.sheet-page-state { color: var(--muted); font-size: .86rem; }
+.sheet-page[data-state="läuft"] .sheet-page-state { color: var(--accent, #0a84d6); font-weight: 700; }
+.sheet-page-remove { min-height: 36px; font-size: .86rem; }
+.sheet-receipts { display: grid; gap: 14px; margin: 6px 0 12px; }
+.sheet-group { display: grid; gap: 8px; }
+.sheet-group-title { margin: 0; color: var(--muted); font-size: .86rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.sheet-receipt { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-inline-start: 4px solid var(--ok, #0f8a4d); border-radius: 12px; background: var(--surface); }
+.sheet-receipt[data-check="ja"] { border-inline-start-color: #f0a020; background: #fffaf0; }
+:root[data-theme="dark"] .sheet-receipt[data-check="ja"] { background: rgba(240, 160, 32, .12); }
+.sheet-receipt-head { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.sheet-receipt-thumb { display: grid; width: 64px; height: 64px; place-items: center; overflow: hidden; border-radius: 8px; background: #e9eef4; color: var(--muted); font-weight: 800; }
+.sheet-receipt-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.sheet-receipt-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sheet-receipt-fields .sheet-field:last-child { grid-column: 1 / -1; }
+.sheet-field { display: grid; gap: 3px; font-size: .82rem; color: var(--muted); font-weight: 700; }
+.sheet-field input { width: 100%; min-height: 42px; }
+.sheet-add { justify-self: start; min-height: 40px; font-size: .9rem; }
+.sheet-foot { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sheet-sum { margin: 0; font-weight: 700; }
+@media (max-width: 480px) { .sheet-receipt-fields { grid-template-columns: 1fr; } .sheet-page { grid-template-columns: 48px minmax(0, 1fr); } .sheet-page-remove { grid-column: 2; justify-self: start; } }

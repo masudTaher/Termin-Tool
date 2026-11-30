@@ -8,6 +8,7 @@
     let rate = 80;
     let checkDate = '';
     let receipts = [];
+    let sheets = [];            // R110: Belegblätter des Monats (tt_receipt_sheets) – die Originale für die Buchhaltung
     let specialDays = [];
     let trackingSpecial = [];
     let statements = [];
@@ -75,6 +76,8 @@
         if (window.PhotoRequest) await PhotoRequest.load().catch(() => []);
         const statementResult = await client.from('tt_statements').select('*').eq('month', month);
         const extraResult = await client.from('tt_extra_days').select('*').eq('month', month).order('date');
+        const sheetResult = await client.from('tt_receipt_sheets').select('*').eq('month', month).order('person_name').order('page');
+        sheets = sheetResult.error ? [] : (sheetResult.data || []);
         extraDaysReady = !extraResult.error;
         extraDays = extraDaysReady ? (extraResult.data || []) : [];
         // Im Portal steht eine Abrechnung erst, wenn sie nach der Prüfung gesendet wurde. Reste des früheren „laufenden Stands“
@@ -638,9 +641,11 @@
     let todoOpen = {};
     // Belege drucken (Update 41): Was der Dolmetscher selbst gedruckt und gemeldet hat, gilt als erledigt – sonst druckt das Büro.
     const printable = item => item.status !== 'abgelehnt';
-    async function setPrinted(ids, done, button) {
+    async function setPrinted(ids, done, button, sheetIds = []) {
         if (button) button.disabled = true;
         const { error } = await client.rpc('tt_receipts_printed', { p_ids: ids, p_done: done });
+        // R110: die Belegblätter dazu – wenn die Tabelle noch fehlt, bleibt es still
+        if (!error && sheetIds.length) { const sheetResult = await client.rpc('tt_receipt_sheets_printed', { p_ids: sheetIds, p_done: done }); if (!sheetResult.error) sheets.forEach(sheet => { if (sheetIds.includes(sheet.id)) { sheet.printed_at = done ? (sheet.printed_at || new Date().toISOString()) : null; } }); }
         if (button) button.disabled = false;
         if (error) { showToast(/could not find the function/i.test(error.message || '') ? 'Dafür fehlt noch das Datenbank-Update 41 (supabase/update-41.sql).' : TerminCloud.germanError(error), 'error'); return false; }
         receipts.forEach(item => { if (ids.includes(item.id)) { item.printed_at = done ? (item.printed_at || new Date().toISOString()) : null; item.printed_by = done ? (item.printed_by || profile.full_name || '') : ''; } });
@@ -649,6 +654,44 @@
         return true;
     }
     // Alle Belege einer Person als eine PDF-Datei (Deckblatt + jede Seite) – wie in der Dolmetscher-App.
+    // R110: Belegblätter einer Person im Monat (nach Name, weil Belege ohne Konto denselben Namen tragen können)
+    const sheetsOf = name => sheets.filter(sheet => Abrechnung.key(sheet.person_name) === Abrechnung.key(name)).sort((a, b) => (a.page || 0) - (b.page || 0));
+    // Übersichtsblatt (alle Belege des Monats dieser Person) + die gescannten Blätter als Originalseiten – eine PDF zum Drucken.
+    async function printSheets(name, own, button) {
+        if (!window.DocPdf) { showToast('Das PDF kann gerade nicht erstellt werden.', 'error'); return; }
+        button.disabled = true;
+        const label = button.textContent;
+        try {
+            const list = receipts.filter(item => Abrechnung.key(item.person_name) === Abrechnung.key(name) && item.status !== 'abgelehnt').sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.sheet_pos || 0) - (b.sheet_pos || 0));
+            const items = [];
+            for (const [index, sheet] of own.entries()) {
+                button.textContent = `Blatt ${index + 1}/${own.length} …`;
+                let bytes = null; let contentType = '';
+                if (sheet.file_path) {
+                    const url = await TerminCloud.photoUrl(sheet.file_path);
+                    const response = url ? await fetch(url).catch(() => null) : null;
+                    if (response?.ok) { bytes = await response.arrayBuffer(); contentType = response.headers.get('content-type') || (/\.pdf$/i.test(sheet.file_path) ? 'application/pdf' : 'image/jpeg'); }
+                }
+                const count = list.filter(item => item.sheet_id === sheet.id).length;
+                items.push({ label: `Belegblatt ${sheet.page || index + 1} von ${own.length} · ${name} · ${count} ${count === 1 ? 'Beleg' : 'Belege'} · Original`, bytes: bytes || new ArrayBuffer(0), contentType: bytes ? contentType : 'fehlt' });
+            }
+            const sum = list.reduce((total, item) => total + Number(item.amount), 0);
+            const range = Abrechnung.monthRange(month);
+            const blob = await DocPdf.bundle({
+                title: `Parkbelege ${range.label} · ${name}`,
+                subtitle: `${list.length} ${list.length === 1 ? 'Beleg' : 'Belege'} auf ${own.length} ${own.length === 1 ? 'Belegblatt' : 'Belegblättern'} · Summe ${euro(sum)} · erstellt am ${new Date().toLocaleDateString('de-DE')} von ${profile.full_name || 'Einsatzleitung'}`,
+                rows: list.map(item => [Abrechnung.longDate(item.date), item.place || '–', item.sheet_id ? `Blatt ${own.find(sheet => sheet.id === item.sheet_id)?.page || '?'} Nr. ${item.sheet_pos || '?'}` : item.kind, euro(item.amount), item.status]),
+                total: `Summe ${euro(sum)}`, items, pagesNote: `${own.length} ${own.length === 1 ? 'Belegblatt' : 'Belegblätter'} mit den Originalen auf den folgenden Seiten.`,
+                author: profile.full_name || '', subject: `Parkbelege ${range.label} ${name}`, keywords: ['Belegblatt', month]
+            });
+            const url = URL.createObjectURL(blob);
+            const link = el('a'); link.href = url; link.download = `Parkbelege_${month}_${name.replace(/[^A-Za-z0-9]+/g, '-')}.pdf`; link.rel = 'noopener';
+            document.body.append(link); link.click(); link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+            showToast(`PDF für ${name} erstellt: Übersicht + ${own.length} ${own.length === 1 ? 'Blatt' : 'Blätter'} – nach dem Drucken „Gedruckt ✓“ tippen, dann die Endliste.`, 'success');
+        } catch (error) { showToast(error.message || 'Das PDF konnte nicht erstellt werden.', 'error'); }
+        finally { button.disabled = false; button.textContent = label; }
+    }
     async function printBundle(name, list, button) {
         if (!window.DocPdf) { showToast('Das PDF kann gerade nicht erstellt werden.', 'error'); return; }
         button.disabled = true;
@@ -758,9 +801,20 @@
         toPrint.forEach(item => { const key = item.person_name; if (!byPerson.has(key)) byPerson.set(key, []); byPerson.get(key).push(item); });
         [...byPerson.entries()].sort((left, right) => left[0].localeCompare(right[0], 'de')).forEach(([name, list]) => {
             const sum = list.reduce((total, item) => total + Number(item.amount), 0);
-            sP.body.append(line(`${name} · ${list.length} ${list.length === 1 ? 'Beleg' : 'Belege'} · ${euro(sum)}`, 'noch zu drucken',
-                button(`PDF (${list.length})`, 'button-secondary', event => printBundle(name, list, event.currentTarget), 'Alle Belege dieser Person als eine PDF-Datei'),
-                button('Gedruckt ✓', 'button-primary', event => setPrinted(list.map(item => item.id), true, event.currentTarget))));
+            // R110: Hat die Person Belegblätter, kommen Übersicht + Originalseiten als eine PDF; die Endliste dazu.
+            const own = sheetsOf(name);
+            const row = result.rows.find(item => Abrechnung.key(item.name) === Abrechnung.key(name));
+            if (own.length) {
+                sP.body.append(line(`${name} · ${list.length} ${list.length === 1 ? 'Beleg' : 'Belege'} · ${euro(sum)} · ${own.length} ${own.length === 1 ? 'Belegblatt' : 'Belegblätter'}`, 'Übersichtsblatt + Originalseiten, dann die Endliste',
+                    button(`Übersicht + Blätter (${own.length})`, 'button-secondary', event => printSheets(name, own, event.currentTarget), 'PDF: Übersichtsblatt mit allen Belegen des Monats, dahinter die gescannten Blätter mit den Originalen'),
+                    row ? button('Endliste', 'button-secondary', () => printPerson(row), 'Abrechnung Parkgebühren dieser Person drucken') : null,
+                    button('Gedruckt ✓', 'button-primary', event => setPrinted(list.map(item => item.id), true, event.currentTarget, own.map(sheet => sheet.id)))));
+            } else {
+                sP.body.append(line(`${name} · ${list.length} ${list.length === 1 ? 'Beleg' : 'Belege'} · ${euro(sum)}`, 'noch zu drucken',
+                    button(`PDF (${list.length})`, 'button-secondary', event => printBundle(name, list, event.currentTarget), 'Alle Belege dieser Person als eine PDF-Datei'),
+                    row ? button('Endliste', 'button-secondary', () => printPerson(row), 'Abrechnung Parkgebühren dieser Person drucken') : null,
+                    button('Gedruckt ✓', 'button-primary', event => setPrinted(list.map(item => item.id), true, event.currentTarget))));
+            }
         });
         const selfPrinted = receipts.filter(item => printable(item) && item.printed_at && item.printed_by && item.printed_by !== (profile.full_name || ''));
         if (selfPrinted.length) sP.body.append(line(`${selfPrinted.length} ${selfPrinted.length === 1 ? 'Beleg' : 'Belege'} haben die Dolmetscher selbst gedruckt und gemeldet`, [...new Set(selfPrinted.map(item => item.printed_by))].join(', ')));
@@ -1085,6 +1139,14 @@
                 open.addEventListener('click', () => showPhoto(item.photo_path));
                 photoCell.append(open);
             } else photoCell.textContent = '–';
+            // R110: Beleg vom Belegblatt – das Original steht auf dem gescannten Blatt
+            if (item.sheet_id) {
+                const sheet = sheets.find(entry => entry.id === item.sheet_id);
+                const blatt = el('button', 'button-quiet payroll-sheet-link', `Blatt ${sheet?.page || '?'} · Nr. ${item.sheet_pos || '?'}`);
+                blatt.type = 'button'; blatt.title = 'Das gescannte Belegblatt (Original) ansehen';
+                if (sheet?.file_path) blatt.addEventListener('click', () => showPhoto(sheet.file_path)); else blatt.disabled = true;
+                photoCell.append(' ', blatt);
+            }
             // Beleg aus dem Portal: Ist das Foto unleserlich (oder fehlt es), die Person um ein neues bitten.
             if (window.PhotoRequest && item.profile_id && item.source === 'portal') {
                 photoCell.classList.add('photo-cell');
