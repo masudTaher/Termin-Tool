@@ -118,19 +118,18 @@
         { group: 'Patienten', items: [
             { page: 'patienten', href: 'patienten.html', label: 'Patientenakten', icon: ICONS.patients }
         ] },
+        // R109: Jeder Bereich des Fuhrparks ist ein eigener Punkt im Menü – kein Aufklappen mehr. Alle öffnen fahrzeugakte.html
+        // mit ?ansicht=<Bereich>; auf der Seite selbst schaltet ein Klick ohne Neuladen um (fahrzeugakteApp.js).
         { group: 'Fahrzeuge', items: [
-            // R89: Die Bereiche des Fuhrparks stehen als Unterpunkte links im Menü (nicht mehr als Reiterleiste auf der Seite).
-            { page: 'fahrzeugakte', href: 'fahrzeugakte.html?ansicht=uebersicht', label: 'Fuhrpark', icon: ICONS.car, hint: 'Autos, Werkstatt, Tankkarten', children: [
-                { view: 'uebersicht', label: 'Übersicht', hint: 'Meldungen und offene Punkte' },
-                { view: 'fahrzeuge', label: 'Fahrzeuge', hint: 'Akte je Fahrzeug' },
-                { view: 'werkstatt', label: 'Werkstatt', hint: 'Reifen, ATU, Prüfpunkte' },
-                { view: 'fahrerakte', label: 'Fahrerakte', hint: 'Meldungen über Vorfahrer' },
-                { view: 'heidelberg', label: 'Heidelberg', hint: 'Fahrzeuge der Kollegen dort' },
-                { view: 'duesseldorf', label: 'Düsseldorf', hint: 'Fahrzeuge der Kollegen dort' },
-                { view: 'tankkarten', label: 'Tankkarten', hint: 'Wer hat welche Karte' },
-                { view: 'archiv', label: 'Archiv', hint: 'Abgegebene Fahrzeuge' }
-            ] },
-            { page: 'fahrzeuge', href: 'fahrzeuge.html', label: 'Übergaben', icon: ICONS.folder, hint: 'Wer hat welches Auto' }
+            { page: 'fahrzeugakte', view: 'uebersicht', href: 'fahrzeugakte.html?ansicht=uebersicht', label: 'Fuhrpark', icon: ICONS.car, hint: 'Meldungen und offene Punkte' },
+            { page: 'fahrzeugakte', view: 'fahrzeuge', href: 'fahrzeugakte.html?ansicht=fahrzeuge', label: 'Fahrzeuge', icon: ICONS.folder, hint: 'Akte je Fahrzeug' },
+            { page: 'fahrzeugakte', view: 'werkstatt', href: 'fahrzeugakte.html?ansicht=werkstatt', label: 'Werkstatt', icon: ICONS.tool, hint: 'Reifen, ATU, Prüfpunkte' },
+            { page: 'fahrzeugakte', view: 'fahrerakte', href: 'fahrzeugakte.html?ansicht=fahrerakte', label: 'Fahrerakte', icon: ICONS.people, hint: 'Meldungen über Vorfahrer' },
+            { page: 'fahrzeugakte', view: 'heidelberg', href: 'fahrzeugakte.html?ansicht=heidelberg', label: 'Heidelberg', icon: ICONS.pin, hint: 'Fahrzeuge der Kollegen dort' },
+            { page: 'fahrzeugakte', view: 'duesseldorf', href: 'fahrzeugakte.html?ansicht=duesseldorf', label: 'Düsseldorf', icon: ICONS.pin, hint: 'Fahrzeuge der Kollegen dort' },
+            { page: 'fahrzeugakte', view: 'tankkarten', href: 'fahrzeugakte.html?ansicht=tankkarten', label: 'Tankkarten', icon: ICONS.card, hint: 'Wer hat welche Karte' },
+            { page: 'fahrzeugakte', view: 'archiv', href: 'fahrzeugakte.html?ansicht=archiv', label: 'Fuhrpark-Archiv', icon: ICONS.archive, hint: 'Abgegebene Fahrzeuge' },
+            { page: 'fahrzeuge', href: 'fahrzeuge.html', label: 'Übergaben', icon: ICONS.swap, hint: 'Wer hat welches Auto' }
         ] },
         { group: 'Dolmetscher', items: [
             { page: 'dolmetscher', href: 'dolmetscher.html', label: 'Dolmetscher', icon: ICONS.people },
@@ -154,9 +153,13 @@
         const wantedView = document.body.dataset.page === 'fahrzeugakte' ? (location.search.match(/[?&]ansicht=([a-z]+)/) || [])[1] : '';
         if (wantedView) document.body.dataset.view = wantedView;
         const current = document.body.dataset.page || '';
-        const subNav = item => item.children && item.page === current ? `<div class="app-nav-sub" role="group" aria-label="${item.label} – Bereiche">${item.children.map(child => `
-                            <a class="app-nav-sublink" data-nav-view="${child.view}" href="${item.href.replace(/\?.*$/, '')}?ansicht=${child.view}" title="${child.hint || child.label}"${child.view === (wantedView || '') ? ' aria-current="page"' : ''}><span>${child.label}</span><b class="nav-badge" data-nav-view-badge="${child.view}" hidden></b></a>`).join('')}
-                        </div>` : '';
+        // Bereiche des Fuhrparks (view): aktuell ist nur der Bereich aus der Adresse – die Seite selbst markiert beim Umschalten nach.
+        // Der erste Bereich („Fuhrpark“) trägt data-nav="fahrzeugakte" und bekommt so das Zählerschild aus dem Eingang; Werkstatt und
+        // Fahrerakte zählen ihre offenen Punkte selbst (data-nav-view-badge).
+        const isCurrent = item => item.page === current && (!item.view || item.view === (wantedView || ''));
+        const navKey = item => (item.view && item.view !== 'uebersicht' ? `${item.page}-${item.view}` : item.page);
+        const viewAttrs = item => (item.view ? ` data-nav-view="${item.view}"` : '');
+        const viewBadge = item => (item.view && ['werkstatt', 'fahrerakte'].includes(item.view) ? `<b class="nav-badge" data-nav-view-badge="${item.view}" hidden></b>` : '');
         const nav = document.createElement('aside');
         nav.className = 'app-nav';
         nav.innerHTML = `
@@ -173,9 +176,9 @@
                 ${NAV.map(section => `
                     ${section.group ? `<p class="app-nav-group">${section.group}</p>` : ''}
                     ${section.items.map(item => `
-                        <a class="app-nav-link${item.children ? ' has-sub' : ''}" data-nav="${item.page}" href="${item.href}" title="${item.hint ? `${item.label} – ${item.hint}` : item.label}"${item.page === current ? ' aria-current="page"' : ''}>
-                            ${item.icon}<span>${item.label}${item.hint ? `<small>${item.hint}</small>` : ''}</span>${item.step ? `<em aria-hidden="true">${item.step}</em>` : ''}${item.children ? '<i class="app-nav-chevron" aria-hidden="true"></i>' : ''}
-                        </a>${subNav(item)}`).join('')}
+                        <a class="app-nav-link" data-nav="${navKey(item)}"${viewAttrs(item)} href="${item.href}" title="${item.hint ? `${item.label} – ${item.hint}` : item.label}"${isCurrent(item) ? ' aria-current="page"' : ''}>
+                            ${item.icon}<span>${item.label}${item.hint && !item.view ? `<small>${item.hint}</small>` : ''}</span>${item.step ? `<em aria-hidden="true">${item.step}</em>` : ''}${viewBadge(item)}
+                        </a>`).join('')}
                 `).join('')}
             </nav>
             <div class="app-nav-footer">
@@ -535,8 +538,7 @@
     function quickTargets() {
         const list = [];
         NAV.forEach(section => section.items.forEach(item => {
-            list.push({ label: item.label, hint: [section.group, item.hint].filter(Boolean).join(' · '), href: item.href, icon: item.icon });
-            (item.children || []).forEach(child => list.push({ label: `${item.label} › ${child.label}`, hint: child.hint || section.group, href: `${item.href.replace(/\?.*$/, '')}?ansicht=${child.view}`, icon: item.icon }));
+            list.push({ label: item.label, hint: [item.view ? 'Fuhrpark' : section.group, item.hint].filter(Boolean).join(' · '), href: item.href, icon: item.icon });
         }));
         if (!document.getElementById('switchToPortal')?.hidden) list.push({ label: 'Zur Dolmetscher-App', hint: 'Portal der Dolmetscher', href: 'portal.html', icon: ICONS.swap });
         list.push({ label: document.documentElement.dataset.theme === 'dark' ? 'Helle Ansicht' : 'Dunkle Ansicht', hint: 'Hell / Dunkel umschalten', run: () => document.getElementById('themeToggle').click(), icon: ICONS.moon });

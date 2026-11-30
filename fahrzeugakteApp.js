@@ -30,7 +30,7 @@
         document.querySelectorAll('[data-fleet-panel]').forEach(panel => { if (panel.dataset.fleetPanel === fleetTab) panel.removeAttribute('data-tab-hidden'); else panel.setAttribute('data-tab-hidden', ''); });
         document.querySelectorAll('[data-fleet-tab]').forEach(button => { const on = button.dataset.fleetTab === fleetTab; button.classList.toggle('is-active', on); button.setAttribute('aria-selected', String(on)); });
         // R89: Die Bereiche stehen links im Menü als Unterpunkte – der aktive wird dort markiert.
-        document.querySelectorAll('.app-nav-sublink[data-nav-view]').forEach(link => { if (link.dataset.navView === fleetTab) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
+        document.querySelectorAll('.app-nav [data-nav-view]').forEach(link => { if (link.dataset.navView === fleetTab) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
     }
     function setFleetBadge(tab, count) {
         document.querySelectorAll(`[data-tab-badge="${tab}"], [data-nav-view-badge="${tab}"]`).forEach(badge => { badge.hidden = !count; badge.textContent = count ? String(count) : ''; });
@@ -40,7 +40,7 @@
     // Unterpunkt im Menü: ohne Neuladen umschalten, Adresse mitführen (so bleibt der Bereich beim Aktualisieren erhalten).
     // Das Menü baut appShell.js erst beim DOMContentLoaded – also erst danach anbinden.
     const bindNavSub = () => {
-        document.querySelectorAll('.app-nav-sublink[data-nav-view]').forEach(link => link.addEventListener('click', event => {
+        document.querySelectorAll('.app-nav [data-nav-view]').forEach(link => link.addEventListener('click', event => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
             event.preventDefault();
             showFleetTab(link.dataset.navView);
@@ -48,6 +48,8 @@
             document.body.classList.remove('nav-open');
             window.scrollTo({ top: 0 });
         }));
+        // Zähler, die schon vor dem Menü gesetzt wurden, ins Menü spiegeln
+        document.querySelectorAll('[data-tab-badge]').forEach(badge => setFleetBadge(badge.dataset.tabBadge, badge.hidden ? 0 : Number(badge.textContent) || 0));
         applyFleetTab();
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindNavSub); else bindNavSub();
@@ -813,7 +815,7 @@
         const pick = name => section.querySelector(`.station-${name}`);
         const cars = atStation(station).sort((left, right) => String(left.plate).localeCompare(String(right.plate), 'de', { numeric: true }));
         const cards = fuelCards.filter(card => !card.holder_id && card.holder_name === station);
-        setFleetBadge(STATION_TAB[station], cars.length);
+        setFleetBadge(STATION_TAB[station], 0);       // R109: kein Zähler an Heidelberg/Düsseldorf – die Zahl der Autos ist keine Meldung
         pick('summary').textContent = cars.length || cards.length
             ? `${cars.length} ${cars.length === 1 ? 'Fahrzeug' : 'Fahrzeuge'} · ${cards.length} ${cards.length === 1 ? 'Tankkarte' : 'Tankkarten'} bei den Kollegen in ${station}`
             : `Noch nichts eingetragen. Lege die Fahrzeuge der Kollegen in ${station} an und gib ihre Tankkarten unter „Tankkarten“ an „${station}“ aus.`;
@@ -1596,7 +1598,7 @@
         const retired = allVehicles.filter(vehicle => !vehicle.active).sort((left, right) => String(left.plate).localeCompare(String(right.plate), 'de', { numeric: true }));
         $('retiredSection').hidden = !retired.length;
         $('retiredCount').textContent = String(retired.length);
-        setFleetBadge('archiv', retired.length);
+        setFleetBadge('archiv', 0);                   // R109: auch das Archiv zählt nicht als offener Punkt
         $('retiredList').replaceChildren(...retired.map(vehicle => {
             const row = el('li', 'vehicle-entry retired-entry');
             row.dataset.kind = vehicle.retired_kind || '';
