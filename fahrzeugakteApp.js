@@ -63,7 +63,7 @@
     const SWAP_KIND = { tausch: 'Getauscht', ersetzt: 'Ersetzt', rueckgabe: 'Zurückgegeben', sonstiges: 'Aus dem Fuhrpark genommen', aufnahme: 'Aufgenommen', wieder: 'Wieder aufgenommen', standort: 'Standort gewechselt' };
     const tyreText = vehicle => vehicle?.tyres ? `${TYRES[vehicle.tyres] || vehicle.tyres}${vehicle.tyres_since ? ` seit ${formatDate(vehicle.tyres_since)}` : ''}` : '';
     let selectedId = null;
-    let fileTab = 'current';
+    let fileTab = 'uebersicht';      // R119: uebersicht | schaeden | verlauf | einstellungen
     let sketch = null;
     let fleetFilter = 'alle';
     let fuelCards = [];
@@ -168,7 +168,7 @@
         loadPhotoUrls();
         loadTyre();
         if (selectedId && vehicles.some(vehicle => vehicle.id === selectedId)) await renderFile();
-        else { selectedId = null; $('vehicleFile').hidden = true; $('fileBackdrop').hidden = true; document.documentElement.classList.remove('has-drawer'); }
+        else { selectedId = null; $('vehicleFile').hidden = true; $('fileBackdrop').hidden = true; $('fileApp').classList.remove('is-file-open'); document.documentElement.classList.remove('has-drawer'); }
         window.refreshCloudInbox?.();
         // Sprung aus der Kontrolle (R86): fahrzeugakte.html?rueckgabe=<Übernahme> öffnet direkt „Rückgabe eintragen“.
         const wantedReturn = new URLSearchParams(location.search).get('rueckgabe');
@@ -580,7 +580,7 @@
     const VIEW_KEY = 'terminTool.fleet.view.v1';
     const readView = () => { try { return JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') || {}; } catch (error) { return {}; } };
     const savedView = readView();
-    let fleetView = savedView.view === 'kacheln' ? 'kacheln' : 'liste';
+    let fleetView = savedView.view === 'liste' ? 'liste' : 'kacheln';      // R119: die Tafel (Karten) ist die Regel
     let fleetSort = ['standard', 'kennzeichen', 'dauer', 'kilometer'].includes(savedView.sort) ? savedView.sort : 'standard';
     const collapsedGroups = new Set(Array.isArray(savedView.collapsed) ? savedView.collapsed : []);
     let fleetQuery = '';
@@ -781,6 +781,7 @@
         return card;
     }
 
+    // R119: Fahrzeug-Tafel – jede Karte zeigt auf einen Blick Stand, Kilometer, Tank, Reifen, Tankkarte, Schäden und Meldungen.
     function vehicleTile(vehicle, facts) {
         const card = el('button', `vehicle-card vehicle-tile${vehicle.id === selectedId ? ' is-active' : ''}`);
         card.type = 'button';
@@ -795,11 +796,18 @@
         people.append(el('small', 'tile-who', first));
         if (second) people.append(el('small', facts.overdue ? 'is-overdue' : '', second));
         if (third) people.append(el('small', 'vehicle-reserved', third));
-        const factsRow = el('span', 'vehicle-card-facts');
-        factsRow.append(el('small', null, formatKm(vehicle.mileage)), fuelGauge(vehicle));
+        const grid = el('span', 'tile-facts');
+        const fact = (label, value, kind = '') => { const cell = el('span', `tile-fact${kind ? ` is-${kind}` : ''}`); cell.append(el('small', null, label), typeof value === 'string' ? el('b', null, value) : value); grid.append(cell); };
+        fact('Kilometer', formatKm(vehicle.mileage));
+        const tank = el('b'); tank.append(fuelGauge(vehicle)); fact('Tank', tank, vehicle.fuel != null && vehicle.fuel <= 1 ? 'warn' : '');
+        fact('Reifen', vehicle.tyres ? (TYRES[vehicle.tyres] || vehicle.tyres).replace('reifen', '') : '–');
+        fact('Tankkarte', facts.card ? facts.card.number : (facts.holder ? 'keine' : '–'));
+        const damageCount = facts.newDamages + facts.knownDamages + facts.inRepair;
+        fact('Schäden', damageCount ? [facts.newDamages ? `${facts.newDamages} neu` : '', facts.inRepair ? `${facts.inRepair} in Rep.` : '', facts.knownDamages ? `${facts.knownDamages} alt` : ''].filter(Boolean).join(' · ') : 'keine', facts.newDamages ? 'bad' : facts.inRepair ? 'warn' : '');
+        fact('Meldungen', facts.openAlerts ? String(facts.openAlerts) : 'keine', facts.openAlerts ? 'warn' : '');
         const chipWrap = el('span', 'tile-state');
         chipWrap.append(statePill(vehicle, facts));
-        card.append(art, chipWrap, head, people, factsRow, vehicleBadges(vehicle, facts));
+        card.append(art, chipWrap, head, people, grid, vehicleBadges(vehicle, facts));
         card.addEventListener('click', () => selectVehicle(vehicle.id));
         return card;
     }
@@ -952,21 +960,22 @@
         selectedId = null;
         $('vehicleFile').hidden = true;
         $('fileBackdrop').hidden = true;
+        $('fileApp').classList.remove('is-file-open');      // R119: die Akte ist eine ganze Seite, kein Schubfach mehr
         document.documentElement.classList.remove('has-drawer');
         renderGrid();
+        window.scrollTo({ top: 0 });
         // Zurück zu der Zeile, von der man kam
         [...document.querySelectorAll('#vehicleGrid .vehicle-card')].find(card => card.getAttribute('aria-label')?.startsWith(`${vehicles.find(vehicle => vehicle.id === id)?.plate},`))?.focus({ preventScroll: true });
     }
 
-    async function selectVehicle(id) {
+    async function selectVehicle(id, tab = 'uebersicht') {
         const wasOpen = !$('vehicleFile').hidden;
         selectedId = id;
-        fileTab = 'current';
+        fileTab = tab;
         renderGrid();
+        $('fileApp').classList.add('is-file-open');
         await renderFile();
-        $('fileBackdrop').hidden = false;
-        document.documentElement.classList.add('has-drawer');
-        $('vehicleFile').scrollTop = 0;
+        window.scrollTo({ top: 0 });
         if (!wasOpen) $('fileCloseButton').focus({ preventScroll: true });
         updateDrawerNav();
     }
@@ -987,7 +996,7 @@
         meta.append(
             el('strong', null, `${number != null ? `${number} · ` : ''}${[item.category, item.zone || 'ohne Position'].filter(Boolean).join(' · ')}`),
             ...(item.description && item.description !== item.category ? [el('small', null, item.description)] : []),
-            el('small', null, `Gemeldet von ${item.reporter_name || '–'} am ${formatDate(item.created_at)}${item.resolved_at ? ` · behoben am ${formatDate(item.resolved_at)}` : ''}`)
+            el('small', null, `${item.source === 'werkstatt' ? `Festgehalten von ${item.reporter_name || 'Werkstatt'}${item.stage === 'abholung' ? ' bei der Abholung' : item.stage === 'rueckgabe' ? ' bei der Rückgabe' : ''}` : `Gemeldet von ${item.reporter_name || '–'}`} am ${formatDate(item.created_at)}${item.resolved_at ? ` · behoben am ${formatDate(item.resolved_at)}` : ''}`)
         );
         const actions = el('span', 'vehicle-entry-actions');
         actions.append(photoButtons(damagePhotos(item)));
@@ -1075,7 +1084,7 @@
                 }
             });
         }
-        const shown = fileTab === 'archive' ? archived : current;
+        const shown = current;
         sketch.setMarkers(shown.map((item, index) => ({ id: item.id, x: item.pos_x, y: item.pos_y, status: item.status, label: damageWhat(item), number: index + 1 })));
 
         const where = holder ? `Unterwegs mit ${holder.driver_name}` : vehicle.service_status === 'gesperrt' ? 'Gesperrt' : vehicle.service_status ? `Bei ATU / Werkstatt${vehicle.service_note ? ` – ${vehicle.service_note}` : ''}` : 'Hier bei uns';
@@ -1114,7 +1123,7 @@
             if (term === 'Vorgänger' && previous) {
                 const open = el('button', 'link-button state-edit', 'Verlauf');
                 open.type = 'button';
-                open.addEventListener('click', () => { fileTab = 'archive'; renderFile().then(() => $('fileEvents')?.scrollIntoView({ block: 'center', behavior: 'smooth' })); });
+                open.addEventListener('click', () => { fileTab = 'verlauf'; renderFile().then(() => $('fileEvents')?.scrollIntoView({ block: 'center', behavior: 'smooth' })); });
                 cell.append(' ', open);
             }
             return [el('dt', null, term), cell];
@@ -1144,15 +1153,29 @@
         // Vorschläge: die Parkorte, die es im Fuhrpark schon gibt
         $('fileParkingList').replaceChildren(...[...new Set(vehicles.map(item => String(item.parking || '').trim()).filter(Boolean))].sort((left, right) => left.localeCompare(right, 'de')).map(place => { const option = el('option'); option.value = place; return option; }));
 
-        document.querySelectorAll('[data-file-tab]').forEach(button => button.classList.toggle('is-active', button.dataset.fileTab === fileTab));
+        if (!['uebersicht', 'schaeden', 'verlauf', 'einstellungen'].includes(fileTab)) fileTab = 'uebersicht';
+        document.querySelectorAll('[data-file-tab]').forEach(button => { button.classList.toggle('is-active', button.dataset.fileTab === fileTab); button.setAttribute('aria-selected', String(button.dataset.fileTab === fileTab)); });
         document.querySelectorAll('[data-file-panel]').forEach(panel => { panel.hidden = panel.dataset.filePanel !== fileTab; });
+        // Skizze und Stand gehören zur Übersicht und zu den Schäden; Verlauf und Einstellungen brauchen die ganze Breite.
+        $('fileSide').hidden = !(fileTab === 'uebersicht' || fileTab === 'schaeden');
+        $('vehicleFile').classList.toggle('is-wide', $('fileSide').hidden);
+        const openAlerts = vehicleAlerts.filter(item => item.status === 'offen');
+        const tabBadge = $('fileTabDamages');
+        if (tabBadge) { const count = current.length + openAlerts.length; tabBadge.hidden = !count; tabBadge.textContent = String(count); }
 
         fillList('fileDamages', current.map((item, index) => damageEntry(item, index + 1)), 'Keine Schäden eingetragen.');
-        fillList('fileAlerts', vehicleAlerts.filter(item => item.status === 'offen').map(alertEntry), 'Keine offenen Meldungen.');
+        fillList('fileAlerts', openAlerts.map(alertEntry), 'Keine offenen Meldungen.');
         fillList('fileDamagesArchive', archived.map((item, index) => damageEntry(item, index + 1)), 'Noch keine behobenen Schäden.');
         fillList('fileAlertsArchive', vehicleAlerts.filter(item => item.status === 'erledigt').reverse().map(alertEntry), 'Noch keine erledigten Meldungen.');
+        $('vehicleTakeOffice').hidden = !TerminCloud.isStaff(profile);
+        $('vehicleTakeOffice').textContent = vehicle.assigned_to === profile?.id ? 'Ich habe das Auto – wieder freigeben' : 'Ich übernehme das Auto selbst';
 
-        if (fileTab === 'archive') {
+        if (fileTab === 'uebersicht') {
+            renderQuick(vehicle, holder, current, openAlerts);
+            const { data } = await client.from('tt_handovers').select('*').eq('vehicle_id', vehicle.id).order('created_at', { ascending: false }).limit(12);
+            renderTimeline(vehicle, data || [], vehicleDamages, vehicleAlerts);
+        }
+        if (fileTab === 'verlauf') {
             const { data, error } = await client.from('tt_handovers').select('*').eq('vehicle_id', vehicle.id).order('created_at', { ascending: false }).limit(60);
             const body = $('fileHandovers');
             body.replaceChildren();
@@ -1194,6 +1217,66 @@
             }
             renderEvents(vehicle, $('fileEvents'));
         }
+    }
+
+    // R119: Schnellzugriffe oben in der Übersicht der Akte.
+    function renderQuick(vehicle, holder, current, openAlerts) {
+        const box = $('fileQuick');
+        if (!box) return;
+        box.replaceChildren();
+        const quick = (text, className, onClick, hint = '') => { const button = el('button', className, text); button.type = 'button'; if (hint) button.title = hint; button.addEventListener('click', onClick); box.append(button); };
+        if (holder && TerminCloud.isStaff(profile)) quick('Rückgabe eintragen', 'button-primary', () => openOfficeReturn(holder), 'Das Auto ist zurück – Kilometer, Tank, Parkort eintragen');
+        quick(`Schäden${current.length ? ` (${current.length})` : ''}`, current.some(item => item.status === 'offen') ? 'button-primary' : 'button-secondary', () => { fileTab = 'schaeden'; renderFile(); });
+        if (openAlerts.length) quick(`Meldungen (${openAlerts.length})`, 'button-secondary', () => { fileTab = 'schaeden'; renderFile(); });
+        quick('Schaden eintragen', 'button-secondary', () => $('staffDamageOpen').click());
+        quick(vehicle.service_status ? 'Werkstatt / Sperre ändern' : 'Werkstatt / sperren', 'button-secondary', () => $('serviceOpen').click());
+        if (TerminCloud.isStaff(profile)) quick(vehicle.assigned_to === profile?.id ? 'Wieder freigeben' : 'Ich übernehme das Auto', 'button-secondary', () => takeOffice(vehicle), 'Reserviert das Auto für dich – die Dolmetscher sehen es dann nicht mehr zur Übernahme');
+        quick('Einstellungen', 'button-quiet', () => { fileTab = 'einstellungen'; renderFile(); });
+    }
+    // „Ich übernehme das Auto selbst“: reserviert für die eigene Person – damit steht es den Dolmetschern nicht mehr zur Übernahme.
+    async function takeOffice(vehicle) {
+        const mine = vehicle.assigned_to === profile?.id;
+        const { error } = await client.from('tt_vehicles').update({ assigned_to: mine ? null : profile.id, driver_note: '' }).eq('id', vehicle.id);
+        if (error) { showToast(TerminCloud.germanError(error), 'error'); return; }
+        showToast(mine ? `${vehicle.plate} ist wieder frei für alle.` : `${vehicle.plate} ist jetzt für dich reserviert – aus der Liste der Dolmetscher genommen.`, 'success');
+        await refresh();
+    }
+    $('vehicleTakeOffice')?.addEventListener('click', () => { const vehicle = vehicles.find(item => item.id === selectedId); if (vehicle) takeOffice(vehicle); });
+
+    // R119: „Zuletzt am Fahrzeug“ – Fahrten, Schäden, Meldungen, Werkstatt und Verlauf in einer Zeitleiste.
+    function renderTimeline(vehicle, handovers, vehicleDamages, vehicleAlerts) {
+        const list = $('fileTimeline');
+        if (!list) return;
+        const entries = [];
+        const add = (at, kind, title, text, action) => { if (at) entries.push({ at: new Date(at).getTime(), kind, title, text, action }); };
+        handovers.forEach(item => {
+            add(item.created_at, 'fahrt', `Übernommen von ${item.driver_name}`, [`${formatDate(item.date)}, ${String(item.start_time).slice(0, 5)} Uhr`, item.start_mileage != null ? formatKm(item.start_mileage) : '', item.emergency ? 'Notdienst' : '', item.start_note ? `„${item.start_note}“` : ''].filter(Boolean).join(' · '));
+            if (item.end_time) add(item.returned_at || `${item.date}T${item.end_time}`, 'rueckgabe', `Zurückgegeben von ${item.driver_name}`, [`${formatDate(item.date)}, ${String(item.end_time).slice(0, 5)} Uhr`, item.end_mileage != null ? formatKm(item.end_mileage) : '', item.end_fuel != null ? `Tank ${FUEL[item.end_fuel]}` : '', item.end_parking || '', item.note ? `„${item.note}“` : ''].filter(Boolean).join(' · '));
+        });
+        vehicleDamages.forEach(item => {
+            add(item.created_at, item.status === 'erledigt' ? 'repariert' : 'schaden', `${item.source === 'werkstatt' ? 'Werkstatt hält fest' : 'Schaden gemeldet'}: ${damageWhat(item) || item.description || 'Schaden'}`, [item.description && item.description !== item.category ? item.description : '', `${item.reporter_name || '–'}`, item.stage === 'abholung' ? 'bei der Abholung' : item.stage === 'rueckgabe' ? 'bei der Rückgabe' : '', CarSketch.STATUS_LABELS[item.status] || item.status].filter(Boolean).join(' · '), () => { fileTab = 'schaeden'; renderFile().then(() => document.getElementById(`damage-${item.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })); });
+            if (item.resolved_at) add(item.resolved_at, 'repariert', `Repariert: ${damageWhat(item)}`, formatDate(item.resolved_at));
+        });
+        vehicleAlerts.forEach(item => {
+            add(item.created_at, 'meldung', `Meldung: ${item.kind}`, [item.note, item.reporter_name].filter(Boolean).join(' · '), () => { fileTab = 'schaeden'; renderFile(); });
+            if (item.resolved_at) add(item.resolved_at, 'erledigt', `Meldung erledigt: ${item.kind}`, item.resolved_by || '');
+        });
+        if (vehicle.service_since) add(vehicle.service_since, 'werkstatt', vehicle.service_status === 'gesperrt' ? 'Gesperrt' : 'Bei ATU / Werkstatt', [vehicle.service_note, vehicle.service_until ? `zurück etwa ${formatDate(vehicle.service_until)}` : ''].filter(Boolean).join(' · '));
+        vehicleEvents.filter(item => item.vehicle_id === vehicle.id).forEach(item => add(item.created_at, 'verlauf', SWAP_KIND[item.kind] || item.kind, [item.created_by, item.note ? `„${item.note}“` : ''].filter(Boolean).join(' · '), () => { fileTab = 'verlauf'; renderFile(); }));
+        entries.sort((left, right) => right.at - left.at);
+        const shown = entries.slice(0, 14);
+        list.replaceChildren(...(shown.length ? shown.map(entry => {
+            const row = el('li', 'file-timeline-entry');
+            row.dataset.kind = entry.kind;
+            const when = el('time', 'file-timeline-when', formatDateTime(entry.at));
+            const body = el('div', 'file-timeline-body');
+            body.append(el('strong', null, entry.title));
+            if (entry.text) body.append(el('small', null, entry.text));
+            row.append(el('i', 'file-timeline-dot'), when, body);
+            if (entry.action) { const open = el('button', 'button-quiet file-timeline-open', 'Öffnen'); open.type = 'button'; open.addEventListener('click', entry.action); row.append(open); }
+            return row;
+        }) : [el('li', 'directory-empty', 'Noch nichts passiert – keine Fahrt, kein Schaden, keine Meldung.')]));
+        if (entries.length > shown.length) { const more = el('li', 'file-timeline-more'); const button = el('button', 'button-quiet', `Alles im Verlauf (${entries.length})`); button.type = 'button'; button.addEventListener('click', () => { fileTab = 'verlauf'; renderFile(); }); more.append(button); list.append(more); }
     }
 
     // Verlauf eines Fahrzeugs: getauscht gegen …, ersetzt …, zurückgegeben, wieder aufgenommen (Update 44).

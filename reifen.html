@@ -47,7 +47,7 @@
          <footer class="tyre-foot">
             <label class="tyre-who"><span>Dein Name (steht beim Abhaken dabei)</span><input id="tyreWho" type="text" maxlength="80" autocomplete="name" placeholder="z. B. Kevin, ATU Bonn"></label>
             <button type="button" id="tyreRefresh" class="tyre-button tyre-button-quiet">Aktualisieren</button>
-            <p class="tyre-hint">Diese Seite zeigt nur Kennzeichen und Modell. Die Einsatzleitung sieht denselben Stand. Bei Fragen: Medical Office Bonn, Fahrdienst.</p>
+            <p class="tyre-hint">Diese Seite zeigt Kennzeichen, Modell und die bekannten Schäden. Was ihr hier festhaltet, sieht die Einsatzleitung sofort in der Fahrzeugakte. Bei Fragen: Medical Office Bonn, Fahrdienst.</p>
          </footer>
       </main>
 
@@ -78,6 +78,30 @@
             <div class="tyre-dialog-buttons"><button type="button" id="tyreDoneCancel" class="tyre-button tyre-button-quiet">Abbrechen</button><button type="submit" id="tyreDoneOk" class="tyre-button tyre-button-main">Fertig – zurückgebracht</button></div>
          </form>
       </dialog>
+      <!-- R119: Schaden festhalten – bei Abholung oder Rückgabe, mit Fotos (Update 70) -->
+      <dialog id="tyreDamage" class="tyre-dialog">
+         <form id="tyreDamageForm" method="dialog">
+            <p class="tyre-kicker">SCHADEN FESTHALTEN</p>
+            <h2 id="tyreDamageTitle">Fahrzeug</h2>
+            <p class="tyre-hint">Alles, was ihr beim Abholen oder bei der Rückgabe am Auto seht: Kratzer, Dellen, Glas, Reifen … Mit Fotos. Das Büro sieht es sofort in der Fahrzeugakte – so ist für beide Seiten klar, was schon vorher da war.</p>
+            <div class="tyre-brakes" role="radiogroup" aria-labelledby="tyreDamageStageLabel">
+               <span id="tyreDamageStageLabel" class="tyre-brakes-label">Wann festgestellt?</span>
+               <label class="tyre-check-row"><input type="radio" name="tyreDamageStage" value="abholung" checked><span>Bei der Abholung (war schon da)</span></label>
+               <label class="tyre-check-row"><input type="radio" name="tyreDamageStage" value="rueckgabe"><span>Bei der Rückgabe</span></label>
+            </div>
+            <label for="tyreDamageZone">Wo am Auto?</label>
+            <select id="tyreDamageZone"><option value="">Bitte wählen</option><option>vorne links</option><option>vorne rechts</option><option>vorne Mitte</option><option>hinten links</option><option>hinten rechts</option><option>hinten Mitte</option><option>Seite links</option><option>Seite rechts</option><option>Dach</option><option>Scheibe</option><option>Reifen / Felge</option><option>Innenraum</option><option>Sonstiges</option></select>
+            <label for="tyreDamageCategory">Art</label>
+            <select id="tyreDamageCategory"><option>Kratzer</option><option>Delle</option><option>Schramme</option><option>Steinschlag / Glas</option><option>Reifen / Felge</option><option>Unfallschaden</option><option>Innenraum</option><option>Sonstiges</option></select>
+            <label for="tyreDamageText">Beschreibung</label>
+            <textarea id="tyreDamageText" rows="2" maxlength="500" placeholder="z. B. Kratzer ca. 10 cm an der hinteren Stoßstange"></textarea>
+            <label for="tyreDamagePhotos">Fotos (mehrere möglich)</label>
+            <input id="tyreDamagePhotos" type="file" accept="image/*" multiple>
+            <p id="tyreDamageStatus" class="tyre-hint" hidden></p>
+            <div class="tyre-dialog-buttons"><button type="button" id="tyreDamageCancel" class="tyre-button tyre-button-quiet">Abbrechen</button><button type="submit" id="tyreDamageOk" class="tyre-button tyre-button-main">Schaden speichern</button></div>
+         </form>
+      </dialog>
+      <dialog id="tyrePhoto" class="tyre-dialog tyre-photo-dialog"><img id="tyrePhotoImage" alt="Foto des Schadens"><div class="tyre-dialog-buttons"><button type="button" id="tyrePhotoClose" class="tyre-button tyre-button-quiet">Schließen</button></div></dialog>
 
       <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
       <script src="cloudConfig.js"></script>

@@ -234,6 +234,7 @@ if (!window.TerminContact) {
         await Promise.all([loadJobs(), loadReceipts(), loadStatements(), loadMessages(), loadFuelCards(), isFest() ? loadOvertime() : loadWorkdays()]);
         window.PortalDocs?.load();
         window.PortalGate?.load();
+        window.PortalCheck?.load();          // R117: Monatsprüfung (Frist, Stand)
         await window.PortalRequests?.load();
         await window.PortalPlan?.start();
         if (!isFest()) renderWorked();
@@ -413,6 +414,9 @@ if (!window.TerminContact) {
         renderHomeJobs(today, open);
         const waiting = statementData.find(item => item.response === 'offen' && !item.data?.running);
         if (waiting && !isFest()) notices.push([`Deine Abrechnung für ${monthLabel(waiting.month)} wartet auf deine Bestätigung`, () => goTo('statement')]);
+        // R117: offene Monatsprüfung mit Frist – ganz oben.
+        const monthCheck = !isFest() ? window.PortalCheck?.notice?.() : null;
+        if (monthCheck) notices.unshift([monthCheck.text, () => { goTo('statement'); const select = $('statementMonth'); if (select && select.value !== monthCheck.month && [...select.options].some(option => option.value === monthCheck.month)) { select.value = monthCheck.month; renderStatement(); } }]);
         const notes = unseenDriverNotes();
         if (notes.length) notices.unshift([notes.length === 1 ? `Meldung zu deiner Rückgabe von ${notes[0].plate || 'einem Fahrzeug'} (${DRIVER_NOTE_KIND[notes[0].kind] || 'Hinweis'}) – bitte ansehen` : `${notes.length} Meldungen zu deinen Rückgaben – bitte ansehen`, () => { goTo('vehicle'); window.requestAnimationFrame(() => $('driverNotesBox')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }]);
         // Anweisung eines Arztes: ganz oben, bis sie bestätigt ist.
@@ -715,6 +719,7 @@ if (!window.TerminContact) {
             count.textContent = isExtra ? 'Zusatztag · bestätigt' : jobs.length ? `${jobs.length} ${jobs.length === 1 ? 'Auftrag' : 'Aufträge'}` : 'Sondertag';
             summary.append(when, count);
             if (special.has(date)) { const chip = document.createElement('span'); chip.className = 'my-day-chip'; chip.textContent = `Sondertag ${money(special.get(date))}`; summary.append(chip); }
+            if (!sent) { const wrong = window.PortalCheck?.dayButton?.(month, date); if (wrong) summary.append(wrong); }
             const detail = document.createElement('ul');
             detail.className = 'my-day-jobs';
             (jobs.length ? jobs : ['Sondertag – vom Büro eingetragen']).forEach(text => { const row = document.createElement('li'); row.textContent = text; detail.append(row); });
@@ -860,6 +865,9 @@ if (!window.TerminContact) {
             return row;
         };
         const dateText = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+        // R117: Monatsprüfung – Frist, Belegblatt, Tage bestätigen (vor der Abrechnung des Büros).
+        if (!statement) await window.PortalCheck?.render(month, body);
+        if ($('statementMonth').value !== month) return;
         if (!statement) {
             // Noch nichts gesendet: Die eigene Übersicht („Meine Tage“) steht gleich darunter.
         } else {
@@ -3335,7 +3343,7 @@ if (!window.TerminContact) {
         const sum = current.reduce((total, item) => total + Number(item.amount), 0);
         $('receiptsSummary').textContent = current.length
             ? `Diesen Monat: ${current.length} ${current.length === 1 ? 'Beleg' : 'Belege'}, zusammen ${money(sum)}`
-            : 'Beleg fotografieren – Betrag und Datum werden automatisch gelesen.';
+            : 'Alle Belege des Monats auf ein Belegblatt kleben und einmal scannen – die App liest Betrag und Datum jedes Belegs.';
         data.forEach(item => {
             const entry = el('li', 'directory-entry damage-entry');
             const side = el('span', 'vehicle-entry-actions');
@@ -4544,7 +4552,9 @@ if (!window.TerminContact) {
         isFest: () => isFest(), refreshWorkdays: () => loadWorkdays(), refreshAccount: () => renderAccount(),
         setProfile: fields => { if (profile) Object.assign(profile, fields); },
         lastError: () => lastErrorText,
-        refreshReceipts: () => loadReceipts()          // R110: nach dem Belegblatt
+        refreshReceipts: () => loadReceipts(),         // R110: nach dem Belegblatt
+        refreshStatement: () => renderStatement(),     // R117: nach der Monatsprüfung
+        refreshHome: () => { if (currentView === 'vehicle') renderHome(); }
     };
     window.dispatchEvent(new CustomEvent('portalcore-ready'));
 

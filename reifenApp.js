@@ -69,10 +69,14 @@
         if (item.note) main.append(el('span', 'tyre-item-note', `„${item.note}“`));
         const checks = checkChips(item.checks);
         if (checks) main.append(checks);
+        const damages = damageList(item);
+        if (damages) main.append(damages);
         const side = el('div', 'tyre-side');
         const button = (className, text, handler) => { const node = el('button', `tyre-button ${className}`, text); node.type = 'button'; node.addEventListener('click', () => handler(node)); return node; };
         // R95: In jeder Stufe eine Bemerkung oder Prüfpunkte eintragen, ohne den Stand zu ändern („Reifen bestellt“, „Fahrzeug kam nicht“ …).
         if (stage !== 'fertig') side.append(button('tyre-button-quiet tyre-note', item.note ? 'Bemerkung ändern' : 'Bemerkung', () => openDone(item, { noteOnly: true })));
+        // R119: Schaden festhalten – bei Abholung oder Rückgabe, mit Fotos (Update 70)
+        side.append(button('tyre-button-quiet tyre-button-damage tyre-damage-open', 'Schaden festhalten', () => openDamage(item, stage === 'fertig' || stage === 'werkstatt' ? 'rueckgabe' : 'abholung')));
         if (stage === 'fertig') {
             side.append(el('span', 'tyre-check', '✓'), button('tyre-button-quiet tyre-edit', 'Angaben ändern', () => openDone(item)), button('tyre-button-quiet tyre-undo', 'Doch nicht fertig', node => mark(item, false, node)));
         } else if (stage === 'werkstatt') {
@@ -83,6 +87,87 @@
         li.append(main, side);
         return li;
     }
+
+    // ---------- Schäden (R119, Update 70): bekannte Schäden je Fahrzeug mit Fotos; neue festhalten ----------
+    const STAGE_TEXT = { abholung: 'bei der Abholung festgestellt', rueckgabe: 'bei der Rückgabe festgestellt' };
+    const STATUS_TEXT = { offen: 'neu gemeldet', bekannt: 'bekannt', 'in Arbeit': 'in Reparatur' };
+    const photoUrls = new Map();
+    async function photoUrl(path) {
+        if (!path) return '';
+        if (photoUrls.has(path)) return photoUrls.get(path);
+        const { data: signed } = await client.storage.from('schaeden').createSignedUrl(path, 3600);
+        const url = signed?.signedUrl || '';
+        photoUrls.set(path, url);
+        return url;
+    }
+    function damageList(item) {
+        const list = Array.isArray(item.damages) ? item.damages : [];
+        if (!list.length) return null;
+        const box = el('div', 'tyre-damages');
+        box.append(el('span', 'tyre-damages-title', `${list.length} ${list.length === 1 ? 'bekannter Schaden' : 'bekannte Schäden'} am Fahrzeug`));
+        list.forEach(damage => {
+            const row = el('div', 'tyre-damage');
+            row.dataset.status = damage.status || '';
+            row.dataset.source = damage.source || '';
+            const text = el('span');
+            text.append(el('b', null, [damage.zone, damage.category].filter(Boolean).join(' · ') || 'Schaden'));
+            if (damage.description) text.append(document.createTextNode(` – ${damage.description}`));
+            text.append(el('small', null, [STATUS_TEXT[damage.status] || damage.status, damage.source === 'werkstatt' ? `Werkstatt, ${STAGE_TEXT[damage.stage] || 'festgehalten'}` : (damage.reporter_name ? `gemeldet von ${damage.reporter_name}` : ''), damage.created_at ? new Date(damage.created_at).toLocaleDateString('de-DE') : ''].filter(Boolean).join(' · ')));
+            const photos = el('span', 'tyre-damage-photos');
+            (damage.photo_paths || []).filter(Boolean).slice(0, 6).forEach(path => {
+                const thumb = el('button'); thumb.type = 'button'; thumb.title = 'Foto ansehen';
+                const img = el('img'); img.alt = 'Foto des Schadens'; img.loading = 'lazy';
+                thumb.append(img);
+                photoUrl(path).then(url => { if (url) img.src = url; else thumb.hidden = true; });
+                thumb.addEventListener('click', async () => { const url = await photoUrl(path); if (!url) return; $('tyrePhotoImage').src = url; $('tyrePhoto').showModal(); });
+                photos.append(thumb);
+            });
+            row.append(text, photos);
+            box.append(row);
+        });
+        return box;
+    }
+    let damageItem = null;
+    function openDamage(item, stage = 'abholung') {
+        if (!whoName()) { status('Bitte zuerst unten deinen Namen eintragen – dann steht er beim Schaden dabei.', 'info'); $('tyreWho').focus(); return; }
+        damageItem = item;
+        $('tyreDamageTitle').textContent = `${item.plate} · ${item.vehicle || ''}`.trim();
+        document.querySelectorAll('input[name=tyreDamageStage]').forEach(input => { input.checked = input.value === stage; });
+        $('tyreDamageZone').value = ''; $('tyreDamageCategory').value = 'Kratzer'; $('tyreDamageText').value = ''; $('tyreDamagePhotos').value = '';
+        $('tyreDamageStatus').hidden = true; $('tyreDamageOk').disabled = false;
+        $('tyreDamage').showModal();
+    }
+    $('tyreDamageCancel').addEventListener('click', () => $('tyreDamage').close());
+    $('tyrePhotoClose').addEventListener('click', () => $('tyrePhoto').close());
+    $('tyreDamageForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        const item = damageItem;
+        if (!item) return;
+        const stage = document.querySelector('input[name=tyreDamageStage]:checked')?.value || 'abholung';
+        const zone = $('tyreDamageZone').value; const category = $('tyreDamageCategory').value; const text = $('tyreDamageText').value.trim();
+        const files = [...($('tyreDamagePhotos').files || [])];
+        if (!zone) { $('tyreDamageZone').focus(); status('Bitte angeben, wo am Auto der Schaden ist.', 'info'); return; }
+        if (!text && !files.length) { $('tyreDamageText').focus(); status('Bitte den Schaden kurz beschreiben oder ein Foto dazugeben.', 'info'); return; }
+        const info = $('tyreDamageStatus'); info.hidden = false; $('tyreDamageOk').disabled = true;
+        const paths = [];
+        for (let index = 0; index < files.length; index++) {
+            info.textContent = `Foto ${index + 1} von ${files.length} wird hochgeladen …`;
+            const file = files[index];
+            const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+            const path = `werkstatt/${token}/${item.id}/${Date.now()}-${index + 1}.${ext}`;
+            const upload = await client.storage.from('schaeden').upload(path, file, { contentType: file.type || 'image/jpeg' });
+            if (upload.error) { info.textContent = `Das Foto konnte nicht hochgeladen werden: ${TerminCloud.germanError(upload.error)}`; $('tyreDamageOk').disabled = false; return; }
+            paths.push(path);
+        }
+        info.textContent = 'Wird gespeichert …';
+        const { data: damage, error } = await client.rpc('tt_tyre_damage', { p_token: token, p_item: item.id, p_stage: stage, p_zone: zone, p_category: category, p_description: text, p_by: whoName(), p_photos: paths });
+        $('tyreDamageOk').disabled = false;
+        if (error) { info.textContent = invalid(error) ? 'Dieser Link ist nicht mehr gültig.' : missing(error) ? 'Dieser Schritt ist in der Datenbank noch nicht eingerichtet (Update 70 fehlt). Bitte dem Büro Bescheid sagen.' : TerminCloud.germanError(error); return; }
+        $('tyreDamage').close();
+        item.damages = [damage, ...(Array.isArray(item.damages) ? item.damages : [])];
+        status(`${item.plate}: Schaden festgehalten${paths.length ? ` mit ${paths.length} ${paths.length === 1 ? 'Foto' : 'Fotos'}` : ''} – das Büro sieht ihn in der Fahrzeugakte.`, 'success');
+        render();
+    });
 
     // Prüfpunkte der Werkstatt (Update 52): AdBlue, Wischwasser, Check-up, Bremsen
     const CHECK_WORDS = [['adblue', 'AdBlue nachgefüllt'], ['wischwasser', 'Wischwasser nachgefüllt'], ['checkup', 'Check-up gemacht']];

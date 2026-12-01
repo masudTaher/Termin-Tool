@@ -84,17 +84,22 @@ const Abrechnung = (() => {
             };
         }).sort((left, right) => left.name.localeCompare(right.name, 'de'));
 
-        const active = (receipts || []).filter(item => item.status !== 'abgelehnt');
+        return summarize(rows, receipts, specialDays);
+    }
+
+    // Summen und offene Punkte für eine Menge von Zeilen (auch nach dem Herausnehmen einzelner Personen).
+    function summarize(rows, receipts, specialDays) {
+        const names = new Set(rows.map(row => key(row.name)));
+        const active = (receipts || []).filter(item => item.status !== 'abgelehnt' && names.has(key(item.person_name)));
         const checks = [];
         const without = rows.filter(row => row.workdays == null || row.workdays === 0);
         const tooMany = rows.filter(row => row.workdays != null && row.specialCount > row.workdays);
-        const toCheck = (specialDays || []).filter(item => item.counts === 'prüfen').length;
+        const toCheck = (specialDays || []).filter(item => item.counts === 'prüfen' && names.has(key(item.person_name))).length;
         const unreviewed = active.filter(item => item.status === 'eingereicht').length;
         if (unreviewed) checks.push(`${unreviewed} ${unreviewed === 1 ? 'Beleg ist' : 'Belege sind'} noch nicht geprüft`);
         if (toCheck) checks.push(`${toCheck} ${toCheck === 1 ? 'Sondertag' : 'Sondertage'} noch auf „prüfen“`);
         if (without.length) checks.push(`ohne Arbeitstage: ${without.map(row => row.name).join(', ')}`);
         if (tooMany.length) checks.push(`mehr Sondertage als Arbeitstage: ${tooMany.map(row => row.name).join(', ')}`);
-
         return {
             rows, checks,
             totals: {
@@ -206,7 +211,10 @@ const Abrechnung = (() => {
 
     // Die Zeilen der Liste: wer steht drin, mit welchem Konto, welcher Abrechnung im Portal und welchen Belegen.
     const HIDDEN = 'ausgeblendet';
-    function buildRows({ month, rate, receipts, specialDays, trackingSpecial, payroll, profiles, autoWorkdays, statements }) {
+    // R117: `checks` = Monatsprüfungen (tt_month_checks). Wer in diesem Monat nicht gearbeitet hat (keine Tage, Belege,
+    // Sondertage), steht nicht in der Endliste (`emptyPeople`); wer vom Büro in den nächsten Monat verschoben wurde, auch
+    // nicht (`deferred`).
+    function buildRows({ month, rate, receipts, specialDays, trackingSpecial, payroll, profiles, autoWorkdays, statements, checks, keepEmpty }) {
         // Zeilen können mit einem Portal-Konto verknüpft sein (Name auf dem Tagesblatt ↔ Konto).
         // Belege aus dem Portal zählen dann zu dieser Zeile, auch wenn der Name anders geschrieben ist.
         const linkedName = new Map((payroll || []).filter(item => item.profile_id).map(item => [item.profile_id, item.person_name]));
@@ -230,8 +238,14 @@ const Abrechnung = (() => {
             row.statement = (statements || []).find(item => item.profile_id === row.profileId) || null;
             row.receipts = receiptsByRow.filter(item => key(item.person_name) === key(row.name) && item.status !== 'abgelehnt');
             row.special = allSpecial.filter(item => key(item.person_name) === key(row.name)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+            row.check = (checks || []).find(item => item.profile_id && item.profile_id === row.profileId) || null;
         });
-        return { result, hiddenPeople, autoNames };
+        const worked = row => (row.workdays != null && row.workdays > 0) || row.receiptCount > 0 || row.specialCount > 0 || Boolean(row.statement);
+        const emptyPeople = keepEmpty ? [] : result.rows.filter(row => !worked(row));
+        const deferred = result.rows.filter(row => worked(row) && row.check?.status === 'nächster_monat');
+        const kept = result.rows.filter(row => !emptyPeople.includes(row) && !deferred.includes(row));
+        const final = kept.length === result.rows.length ? result : summarize(kept, receiptsByRow, allSpecial.filter(shown));
+        return { result: final, hiddenPeople, autoNames, emptyPeople, deferred };
     }
 
     // Fester Stand einer Abrechnung für das Portal: genau das, was die Person sieht.
@@ -272,13 +286,31 @@ const Abrechnung = (() => {
         return writes;
     }
 
+    // ---------- Monatsprüfung (R117) ----------
+    // Stand der Prüfung einer Zeile: { code, text, kind (Farbe des Schilds) }
+    function checkState(row, { reminderSent = false, over = false } = {}) {
+        const check = row.check;
+        const feedback = Array.isArray(check?.feedback) ? check.feedback : [];
+        const openFeedback = feedback.filter(item => !item.done).length;
+        if (!row.profileId) return { code: 'ohne', text: 'kein Portal-Konto', kind: 'bekannt' };
+        if (check?.status === 'nächster_monat') return { code: 'nächster_monat', text: 'nächster Monat', kind: 'bekannt' };
+        if (check?.status === 'erledigt') return { code: 'erledigt', text: 'geprüft ✓', kind: 'erledigt' };
+        if (check?.status === 'bestätigt') return { code: 'bestätigt', text: 'bestätigt ✓', kind: 'erledigt' };
+        if (check?.status === 'rückmeldung') return { code: 'rückmeldung', text: openFeedback ? `${openFeedback} ${openFeedback === 1 ? 'Rückmeldung' : 'Rückmeldungen'}` : 'Rückmeldung geklärt', kind: openFeedback ? 'offen' : 'in Arbeit' };
+        if (!reminderSent) return { code: 'nicht_gestartet', text: 'Prüfung nicht gestartet', kind: 'bekannt' };
+        return over ? { code: 'verspätet', text: 'verspätet – nicht bestätigt', kind: 'offen' } : { code: 'offen', text: 'wartet auf Bestätigung', kind: 'in Arbeit' };
+    }
+    // Die Endliste gibt es erst, wenn jede Person mit Konto bestätigt hat (oder das Büro ihre Prüfung abgeschlossen hat).
+    const checkDone = row => !row.profileId || ['bestätigt', 'erledigt'].includes(row.check?.status || '');
+    const checksOpen = rows => (rows || []).filter(row => !checkDone(row));
+
     const currentMonth = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const previousMonth = (now = new Date()) => currentMonth(new Date(now.getFullYear(), now.getMonth() - 1, 1));
     // Von selbst aktualisiert werden nur der laufende Monat und der Monat davor.
     const autoMonth = (month, now = new Date()) => month === currentMonth(now) || month === previousMonth(now);
 
-    return { MONTHS, HIDDEN, key, round, euro, shortDate, longDate, monthRange, countWorkdays, workdayDates, specialFromDays, compute, parseWorkbook,
-        dayJobs, buildRows, statementData, sameStatement, planSync, currentMonth, previousMonth, autoMonth };
+    return { MONTHS, HIDDEN, key, round, euro, shortDate, longDate, monthRange, countWorkdays, workdayDates, specialFromDays, compute, summarize, parseWorkbook,
+        dayJobs, buildRows, statementData, sameStatement, planSync, checkState, checkDone, checksOpen, currentMonth, previousMonth, autoMonth };
 })();
 
 if (typeof module !== 'undefined') module.exports = Abrechnung;

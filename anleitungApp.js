@@ -82,11 +82,18 @@
                     ['15c-krank', 'Krank oder Notfall', '[[Krank]] oder [[Notfall]] wählen und sofort melden – die Einsatzleitung bekommt eine Mitteilung und kann umplanen.'],
                     ['15d-abwesenheiten-liste', 'Deine Anträge', 'Du siehst den Stand: [[wartet]], [[genehmigt]] oder [[abgelehnt]]. Solange ein Antrag wartet, kannst du ihn zurückziehen.']
                 ] },
-                { id: 'belege', title: 'Abrechnung und Belege', lead: 'Geparkt oder getankt? Beleg fotografieren – fertig.', steps: [
-                    ['16b-abrechnung-mit-beleg', 'Abrechnung', 'Arbeitstage, Sondertage und Belege des Monats. Gibt die Einsatzleitung die Abrechnung frei: prüfen und bestätigen.'],
-                    ['17-beleg', 'Beleg einreichen', '[[Beleg einreichen]] tippen und den Beleg fotografieren. Betrag, Datum und Ort liest die App aus – bitte kurz prüfen.'],
+                { id: 'belege', title: 'Belegblatt: Park- und Tankbelege', lead: 'Belege nicht mehr einzeln fotografieren: Alle Belege des Monats auf weißes Papier kleben und einmal scannen.', steps: [
+                    ['22-belegblatt-start', 'Belegblatt scannen', 'Unter [[Abrechnung]] auf [[Belegblatt scannen]] tippen. Vorher alle Park- und Tankbelege des Monats auf weiße DIN-A4-Blätter kleben – nebeneinander, nicht überlappend, Seite 1, 2, 3 …'],
+                    ['22b-belegblatt-dialog', 'Seite für Seite', 'Monat wählen, dann [[Seite scannen]] – bei gutem Licht, gerade von oben. Die App findet jeden Beleg und listet ihn auf; Betrag und Datum kurz prüfen. Zum Schluss [[Alle Belege einreichen]]. Die Blätter aufheben.'],
                     ['20-neu-anfordern-start', '„Bitte neues Foto“', 'Ist ein Foto nicht lesbar, bittet das Büro um ein neues. Die Bitte steht rot oben auf der Startseite.'],
                     ['20b-neu-anfordern', 'Neu fotografieren', 'Die Bitte öffnen, [[Foto aufnehmen]] und dann [[Neues Foto senden]] tippen.']
+                ] },
+                { id: 'monatspruefung', title: 'Monatsprüfung', badge: 'Temporär', lead: 'Am Monatsende prüfst du deinen Monat selbst und bestätigst ihn – bis zum Ende des 3. Werktags nach dem 1. (Beispiel: Ist der 1. ein Dienstag, läuft die Frist am Freitag um 23:59 Uhr ab). Wer zu spät ist, kommt in den nächsten Monat.', steps: [
+                    ['21-monatspruefung-start', 'Die Nachricht', 'Am Monatsende steht die Monatsprüfung mit dem Zähler oben auf der Startseite. Antippen – oder unten [[Abrechnung]].'],
+                    ['21b-monatspruefung', 'Drei Schritte', '1. Belegblatt gescannt? 2. Arbeitstage prüfen. 3. Bestätigen. Der Zähler zeigt, wie viel Zeit bis zur Frist bleibt.'],
+                    ['21c-meine-tage', 'Deine Tage', 'Darunter stehen alle Tage des Monats mit den Aufträgen. Stimmt alles, tippe oben [[Alles stimmt – Monat bestätigen]].'],
+                    ['21d-stimmt-nicht', 'Stimmt etwas nicht?', 'Beim Tag auf [[Stimmt nicht]] tippen: Tag fehlt, Sondertag oder falsch gerechnet – kurz beschreiben, Foto als Nachweis dazu, [[Rückmeldung speichern]]. Fehlt ein ganzer Tag: [[Ein Tag fehlt? Hier melden]].'],
+                    ['21e-bestaetigt', 'Bestätigt', 'Nach dem Bestätigen prüft das Büro deine Rückmeldungen. Danach bekommst du die fertige Abrechnung – ohne noch einmal zu bestätigen.']
                 ] },
                 { id: 'konto', title: 'Nachrichten und Konto', lead: 'Die Glocke oben zeigt Neues von der Einsatzleitung.', steps: [
                     ['18-nachrichten', 'Nachrichten', 'Auf die Glocke tippen. Die rote Zahl zeigt, wie viele Nachrichten neu sind.'],
@@ -172,11 +179,18 @@
                     ['15c-krank', 'مرض أو طارئ', 'أبلغ فورًا عبر [[Krank]] أو [[Notfall]]. يصل الإدارة إشعار لتعيد توزيع المواعيد.'],
                     ['15d-abwesenheiten-liste', 'طلباتك', 'ترى حالة كل طلب: [[wartet]] قيد الانتظار، [[genehmigt]] مقبول، [[abgelehnt]] مرفوض. ويمكنك سحب الطلب ما دام قيد الانتظار.']
                 ] },
-                { id: 'belege', title: 'الحساب الشهري والإيصالات', lead: 'دفعت رسوم موقف أو ثمن وقود؟ يكفي أن تصوّر الإيصال.', steps: [
-                    ['16b-abrechnung-mit-beleg', 'كشف الحساب', 'أيام العمل والأيام الخاصة والإيصالات لكل شهر. عندما تعتمد الإدارة الكشف راجعه ثم أكّده.'],
-                    ['17-beleg', 'إرسال إيصال', 'اضغط [[Beleg einreichen]] وصوّر الإيصال. تقرأ البوابة المبلغ والتاريخ والمكان، فراجعها قبل الإرسال.'],
+                { id: 'belege', title: 'ورقة الإيصالات: مواقف ووقود', lead: 'لم يعد كل إيصال يُصوَّر على حدة: ألصق كل إيصالات الشهر على ورق أبيض وامسحها مرة واحدة.', steps: [
+                    ['22-belegblatt-start', 'مسح ورقة الإيصالات', 'في [[Abrechnung]] اضغط [[Belegblatt scannen]]. قبل ذلك ألصق كل إيصالات المواقف والوقود للشهر على أوراق A4 بيضاء، متجاورة وغير متداخلة، صفحة 1، 2، 3 …'],
+                    ['22b-belegblatt-dialog', 'صفحة بعد صفحة', 'اختر الشهر ثم [[Seite scannen]] في إضاءة جيدة ومن الأعلى مباشرة. يجد التطبيق كل إيصال ويعرضه؛ راجع المبلغ والتاريخ. في النهاية [[Alle Belege einreichen]]. احتفظ بالأوراق.'],
                     ['20-neu-anfordern-start', 'طلب صورة جديدة', 'إذا لم تكن الصورة واضحة طلب المكتب صورة جديدة. يظهر الطلب بالأحمر أعلى الصفحة الرئيسية.'],
                     ['20b-neu-anfordern', 'صوّر من جديد', 'افتح الطلب، ثم اضغط [[Foto aufnehmen]] وبعدها [[Neues Foto senden]].']
+                ] },
+                { id: 'monatspruefung', title: 'مراجعة الشهر', badge: 'للمؤقتين', lead: 'في نهاية الشهر تراجع شهرك بنفسك وتؤكده حتى نهاية يوم العمل الثالث بعد الأول من الشهر (مثال: إذا كان الأول يوم ثلاثاء تنتهي المهلة يوم الجمعة الساعة 23:59). من يتأخر يُنقل إلى الشهر التالي.', steps: [
+                    ['21-monatspruefung-start', 'الرسالة', 'في نهاية الشهر تظهر مراجعة الشهر مع العدّاد أعلى الصفحة الرئيسية. اضغط عليها أو على [[Abrechnung]] في الأسفل.'],
+                    ['21b-monatspruefung', 'ثلاث خطوات', '1. هل مُسحت ورقة الإيصالات؟ 2. راجع أيام العمل. 3. أكّد. يُظهر العدّاد الوقت المتبقي حتى المهلة.'],
+                    ['21c-meine-tage', 'أيامك', 'تحتها كل أيام الشهر مع المهام. إذا كان كل شيء صحيحًا اضغط في الأعلى [[Alles stimmt – Monat bestätigen]].'],
+                    ['21d-stimmt-nicht', 'شيء غير صحيح؟', 'اضغط [[Stimmt nicht]] عند اليوم: يوم ناقص أو يوم خاص أو حساب خاطئ، اكتب وصفًا قصيرًا وأضف صورة كإثبات ثم [[Rückmeldung speichern]]. إذا كان يوم كامل ناقصًا: [[Ein Tag fehlt? Hier melden]].'],
+                    ['21e-bestaetigt', 'تم التأكيد', 'بعد التأكيد يراجع المكتب ملاحظاتك. ثم تصلك كشف الحساب النهائي دون الحاجة إلى تأكيد آخر.']
                 ] },
                 { id: 'konto', title: 'الرسائل والحساب', lead: 'الجرس في الأعلى يُظهر الجديد من الإدارة.', steps: [
                     ['18-nachrichten', 'الرسائل', 'اضغط على الجرس. الرقم الأحمر يبيّن عدد الرسائل الجديدة.'],

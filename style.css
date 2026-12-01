@@ -1440,7 +1440,7 @@ a.app-nav-note:hover span { color: #fff; text-decoration: underline; }
 .board-group-fold { color: var(--muted); font-size: .76rem; font-weight: 600; }
 .is-overdue, .board-group-head small.is-overdue { color: var(--danger); font-weight: 700; }
 .board-rows { display: flex; flex-direction: column; }
-.board-group .vehicle-grid { padding: 12px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.board-group .vehicle-grid { padding: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
 
 /* Eine Zeile je Fahrzeug: Zustand · Kennzeichen · wer/wo/seit wann · Kilometer und Tank · Auffälligkeiten */
 .vehicle-board .vehicle-card.vehicle-row, :root[data-theme="dark"] .vehicle-board .vehicle-card.vehicle-row { display: grid; grid-template-columns: 124px minmax(150px, 1.1fr) minmax(170px, 1.6fr) minmax(150px, auto) minmax(64px, auto); align-items: center; gap: 4px 14px; min-height: 52px; padding: 7px 14px; overflow: visible; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--surface); box-shadow: none; transform: none; }
@@ -3263,6 +3263,7 @@ html[data-text="big"] { font-size: 112.5%; }
 .pay-guide { margin: 18px 0 0; padding: 14px 16px; border: 1px dashed var(--line, #d7dee8); border-radius: 14px; background: #f8fafc; }
 .pay-guide h3 { margin: 0 0 8px; font-size: 1rem; }
 .pay-guide-list { margin: 0; padding-block: 0 0; padding-inline: 22px 0; display: grid; gap: 4px; }
+.pay-guide-list li { display: list-item; text-align: start; justify-content: flex-start; }
 .pay-guide-list button { display: grid; justify-items: start; gap: 1px; width: 100%; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .pay-guide-list button:hover, .pay-guide-list button:focus-visible { background: #eef4fb; color: inherit; transform: none; box-shadow: none; }
 .pay-guide-list span { color: #64748b; font-size: .9rem; }
@@ -3661,3 +3662,97 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .report-emergency .check-row span { display: grid; gap: 2px; }
 .report-emergency .check-row small { color: var(--muted); font-weight: 500; }
 .doc-emergency { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #fde4e4; color: #9b1c1c; font-weight: 800; }
+
+/* R117: Monatsprüfung – Büro (Schritt 1) */
+.pay-check-box { display: grid; gap: 12px; margin: 14px 0 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--brand-soft); }
+.pay-check-head h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.pay-check-rule { margin: 0; color: var(--muted); font-size: .84rem; }
+.pay-check-fields { margin: 0; }
+.pay-check-counter { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--surface); font-size: 1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pay-check-counter[data-state="soon"] { background: var(--warn-soft); color: var(--warn); }
+.pay-check-counter[data-state="over"] { background: var(--danger-soft); color: var(--danger); }
+.pay-check-status { margin: 0; font-size: .9rem; }
+.pay-check-status[data-state="fertig"] { color: var(--ok); font-weight: 700; }
+.pay-check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pay-check-carried { margin: 0; padding: 8px 12px; border-radius: 9px; background: var(--warn-soft); font-size: .86rem; font-weight: 600; }
+.pay-check-note { display: block; margin-top: 4px; }
+.pay-feedback { display: block; color: var(--warn); }
+.pay-feedback.is-done { color: var(--muted); text-decoration: line-through; }
+@media print { .print-page-break { break-before: page; page-break-before: always; } .print-sign-meta { margin-top: 10pt; font-weight: 700; } }
+
+/* R117: Monatsprüfung – Portal (Dolmetscher) */
+.month-check { display: grid; gap: 12px; margin: 0 0 16px; padding: 16px; border: 2px solid var(--brand); border-radius: 16px; background: var(--brand-soft); }
+.month-check[data-state="bestätigt"], .month-check[data-state="erledigt"] { border-color: var(--ok); background: var(--accent-soft); }
+.month-check[data-state="rückmeldung"] { border-color: var(--warn); background: var(--warn-soft); }
+.month-check[data-state="nächster_monat"] { border-color: var(--danger); background: var(--danger-soft); }
+.month-check-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.month-check-head h3 { margin: 0; font-size: 1.1rem; }
+.month-check-counter { display: inline-block; padding: 6px 12px; border-radius: 999px; background: var(--surface); font-size: .92rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.month-check-counter[data-state="soon"] { background: var(--warn); color: #fff; }
+.month-check-counter[data-state="over"] { background: var(--danger); color: #fff; }
+.month-check-deadline { margin: 0; color: var(--muted); font-size: .86rem; }
+.month-check-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.month-check-step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 12px; background: var(--surface); }
+.month-check-step[data-done="ja"] .month-check-no { background: var(--ok); color: #fff; }
+.month-check-no { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--line); font-size: .9rem; font-weight: 800; }
+.month-check-step strong { display: block; }
+.month-check-step small { display: block; margin-top: 2px; color: var(--muted); }
+.month-check-step .button-secondary, .month-check-step .button-primary { margin-top: 8px; }
+.month-check-feedback { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.month-check-feedback li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); font-size: .88rem; }
+.month-check-feedback li.is-done { background: var(--accent-soft); }
+.month-check-feedback li b { font-variant-numeric: tabular-nums; }
+.month-check-feedback .button-quiet { margin-inline-start: auto; }
+.month-check-actions { display: grid; gap: 8px; }
+.month-check-state { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface); font-weight: 700; }
+.month-check-late { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-size: .9rem; font-weight: 600; }
+.my-day-wrong { margin-inline-start: auto; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--muted); font-size: .76rem; font-weight: 700; }
+.my-day-wrong[data-marked="ja"] { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+.feedback-dialog form { display: grid; gap: 10px; }
+.feedback-dialog .choice-grid { display: grid; gap: 6px; }
+.feedback-dialog .choice-grid label { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+
+/* R119: Fahrzeug-Tafel – Karten mit Kennzahlen */
+.vehicle-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.tile-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+.tile-fact { display: grid; gap: 1px; padding: 6px 8px; border-radius: 10px; background: var(--surface-2, #f4f6fa); min-width: 0; }
+.tile-fact small { color: var(--muted); font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-fact b { font-size: .86rem; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-fact.is-warn { background: var(--warn-soft); } .tile-fact.is-warn b { color: var(--warn); }
+.tile-fact.is-bad { background: var(--danger-soft); } .tile-fact.is-bad b { color: var(--danger); }
+.tile-fact .tank-gauge { margin: 0; }
+:root[data-theme="dark"] .tile-fact { background: #16263d; }
+
+/* R119: Die Fahrzeugakte als ganze Seite (kein Schubfach mehr) */
+.vehicle-file.file-page { position: static; width: auto; margin: 0; border-radius: 18px; box-shadow: none; animation: none; overflow: visible; }
+.vehicle-file.file-page .file-layout { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); }
+.vehicle-file.file-page.is-wide .file-layout { grid-template-columns: minmax(0, 1fr); }
+#fileApp.is-file-open > :not(#vehicleFile) { display: none !important; }
+#fileApp.is-file-open #vehicleFile { display: block; }
+.file-tabs .count-badge { margin-inline-start: 6px; }
+.file-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.file-fold { margin-top: 14px; }
+.file-timeline { display: grid; gap: 0; margin: 0; padding: 0 0 0 4px; list-style: none; }
+.file-timeline-entry { position: relative; display: grid; grid-template-columns: 14px 112px minmax(0, 1fr) auto; gap: 0 10px; align-items: start; padding: 8px 0 10px; }
+.file-timeline-entry::before { content: ''; position: absolute; inset-inline-start: 6px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.file-timeline-entry:first-child::before { top: 14px; }
+.file-timeline-entry:last-child::before { bottom: auto; height: 14px; }
+.file-timeline-dot { position: relative; z-index: 1; width: 14px; height: 14px; margin-top: 3px; border: 3px solid var(--surface); border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 1px var(--line); }
+.file-timeline-entry[data-kind="schaden"] .file-timeline-dot { background: var(--danger); }
+.file-timeline-entry[data-kind="meldung"] .file-timeline-dot, .file-timeline-entry[data-kind="werkstatt"] .file-timeline-dot { background: var(--warn); }
+.file-timeline-entry[data-kind="repariert"] .file-timeline-dot, .file-timeline-entry[data-kind="erledigt"] .file-timeline-dot, .file-timeline-entry[data-kind="rueckgabe"] .file-timeline-dot { background: var(--ok); }
+.file-timeline-entry[data-kind="fahrt"] .file-timeline-dot { background: var(--brand); }
+.file-timeline-when { color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; padding-top: 2px; }
+.file-timeline-body { display: grid; gap: 1px; min-width: 0; }
+.file-timeline-body small { color: var(--muted); }
+.file-timeline-open { justify-self: end; }
+.file-timeline-more { padding: 8px 0 0 24px; list-style: none; }
+@media (max-width: 760px) {
+  .file-timeline-entry { grid-template-columns: 14px minmax(0, 1fr) auto; }
+  .file-timeline-when { grid-column: 2; }
+  .file-timeline-body { grid-column: 2; }
+  .tile-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.vehicle-file [data-file-panel="einstellungen"] { max-width: 760px; }
+.vehicle-file.file-page .fleet-log-heading { flex-wrap: wrap; }
+.vehicle-file.file-page .file-tabs { flex-wrap: nowrap; }

@@ -1077,7 +1077,16 @@ window.PortalDocs = (function () {
     }
     $('reportCompanionName').addEventListener('input', () => { renderReportFacts(); writeDraft(); });
     const jobDone = job => Boolean(job.finished_at) || ['beendet', 'alleine'].includes(job.work_status);
-    const reportOf = assignmentId => documents.find(item => item.kind === REPORT_KIND && item.assignment_id === assignmentId) || null;
+    // R116: Bericht zum Auftrag – auch wenn er am Vorgänger desselben Termins hängt (gleicher Tag, gleiche Aktennummer).
+    const reportOf = assignmentId => {
+        const direct = documents.find(item => item.kind === REPORT_KIND && item.assignment_id === assignmentId);
+        if (direct) return direct;
+        const job = core.jobs().find(item => item.id === assignmentId);
+        if (!job) return null;
+        const source = sourceOf(job);
+        return documents.find(item => item.kind === REPORT_KIND && ((job.appointment_id && item.appointment_id === job.appointment_id)
+            || (item.date === job.date && source.patientNr && String(item.patient_nr || '').trim() === source.patientNr))) || null;
+    };
     const nextText = () => {
         const date = $('reportNextDate').value;
         const time = $('reportNextTime').value;

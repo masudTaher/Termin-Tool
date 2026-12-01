@@ -72,9 +72,13 @@
     // R90–R94: Zu Physiotherapie, Visiten, Transport, Behörden usw. wird kein Bericht geschrieben – die Regel steht in berichtRegeln.js
     // (gilt genauso in der Dolmetscher-App). Solche Termine stehen nicht als „fehlend“ in der Liste.
     const noReportExpected = assignment => Boolean(window.BerichtRegeln?.noReportExpected(assignment, recordOf(assignment)));
+    // R116: Ein Bericht gilt auch dann, wenn er an einem anderen (z. B. neu gesendeten) Auftrag desselben Termins hängt:
+    // gleicher Dolmetscher, gleicher Tag und gleiche Aktennummer – oder ohne jede Zuordnung („Termin nicht dabei“) am selben Tag.
+    const sameDay = (doc, assignment) => doc.uploader_id === assignment.interpreter_id && doc.date === assignment.date;
+    const samePatient = (doc, assignment) => { const nr = window.BerichtRegeln?.recordNumberOf?.(assignment) || ''; return Boolean(nr) && String(doc.patient_nr || '').trim() === nr; };
     const hasReport = assignment => documents.some(doc => doc.kind === REPORT_KIND && (doc.assignment_id === assignment.id
         || (doc.appointment_id && doc.appointment_id === assignment.appointment_id)
-        || (!doc.assignment_id && !doc.appointment_id && doc.uploader_id === assignment.interpreter_id && doc.date === assignment.date)));
+        || (sameDay(doc, assignment) && (samePatient(doc, assignment) || (!doc.assignment_id && !doc.appointment_id)))));
     const hasPapers = assignment => documents.some(doc => doc.kind !== REPORT_KIND && (doc.assignment_id === assignment.id
         || (doc.appointment_id && doc.appointment_id === assignment.appointment_id)
         || (!doc.assignment_id && !doc.appointment_id && doc.uploader_id === assignment.interpreter_id && doc.date === assignment.date)));
@@ -92,7 +96,7 @@
             client.from('tt_profiles').select('*').order('full_name'),
             client.from('tt_assignments').select('*').gte('date', since).lte('date', today).order('date', { ascending: false }),
             client.from('tt_days').select('date, records').gte('date', since),
-            client.from('tt_documents').select('id, kind, assignment_id, appointment_id, date, uploader_id, created_at').or(`date.gte.${since},created_at.gte.${sinceIso}`),
+            client.from('tt_documents').select('id, kind, assignment_id, appointment_id, date, uploader_id, created_at, patient_nr').or(`date.gte.${since},created_at.gte.${sinceIso}`),
             client.from('tt_followups').select('*'),
             client.from('tt_handovers').select('*').is('end_time', null),
             client.from('tt_vehicles').select('id, plate, brand, body'),

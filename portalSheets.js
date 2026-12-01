@@ -55,7 +55,7 @@
                 page.receipts.push({ id: uid(), pos: index + 1, date: found.date || '', amount: found.amount ? found.amount.toFixed(2) : '', place: found.place || '', note: found.note || '', kind: found.kind === 'Tanken' ? 'Tanken' : 'Parken', box: found.box, thumb, thumbUrl: thumb ? URL.createObjectURL(thumb) : '' });
             }
             page.status = 'fertig';
-            if (!page.receipts.length) toast('Auf diesem Blatt wurde kein Beleg erkannt. Du kannst Belege von Hand ergänzen – oder das Blatt heller und gerade neu scannen.', 'info');
+            if (!page.receipts.length) toast('Auf dieser Seite wurde kein Beleg erkannt. Du kannst Belege von Hand ergänzen – oder die Seite heller und gerade neu scannen.', 'info');
         } catch (error) {
             page.status = 'fehler';
             page.error = error?.message || 'Das Blatt konnte nicht gelesen werden.';
@@ -88,9 +88,9 @@
             row.dataset.page = page.id;
             row.dataset.state = page.status;
             const thumb = el('span', 'sheet-page-thumb');
-            if (page.url) { const img = el('img'); img.alt = `Blatt ${index + 1}`; img.src = page.url; thumb.append(img); }
+            if (page.url) { const img = el('img'); img.alt = `Seite ${index + 1}`; img.src = page.url; thumb.append(img); }
             const text = el('span', 'sheet-page-text');
-            text.append(el('strong', '', `Blatt ${index + 1}`), el('small', 'sheet-page-state', ''));
+            text.append(el('strong', '', `Seite ${index + 1}`), el('small', 'sheet-page-state', ''));
             const remove = el('button', 'button-quiet-danger sheet-page-remove', 'Entfernen');
             remove.type = 'button';
             remove.addEventListener('click', () => removePage(page));
@@ -105,7 +105,7 @@
         pages.forEach((page, pageIndex) => {
             if (page.status === 'läuft') return;
             const group = el('section', 'sheet-group');
-            group.append(el('h3', 'sheet-group-title', `Blatt ${pageIndex + 1} · ${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'}`));
+            group.append(el('h3', 'sheet-group-title', `Seite ${pageIndex + 1} · ${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'}`));
             page.receipts.forEach((item, index) => {
                 const card = el('div', 'sheet-receipt');
                 card.dataset.receipt = item.id;
@@ -137,7 +137,7 @@
                 card.append(head, fields);
                 group.append(card);
             });
-            const add = el('button', 'button-secondary sheet-add', 'Beleg auf diesem Blatt von Hand ergänzen');
+            const add = el('button', 'button-secondary sheet-add', 'Beleg auf dieser Seite von Hand ergänzen');
             add.type = 'button';
             add.addEventListener('click', () => { page.receipts.push({ id: uid(), pos: page.receipts.length + 1, date: '', amount: '', place: '', note: '', kind: 'Parken', box: null, thumb: null, thumbUrl: '' }); render(); dialog.querySelector(`[data-receipt="${page.receipts.at(-1).id}"] input[data-field="date"]`)?.focus(); });
             group.append(add);
@@ -149,6 +149,10 @@
     function updateFooter() {
         if (!dialog) return;
         const list = allReceipts();
+        // Liegen alle erkannten Belege in einem anderen wählbaren Monat, wird der Monat passend gesetzt.
+        const dated = list.map(item => String(item.date || '').slice(0, 7)).filter(Boolean);
+        const select = dialog.querySelector('#sheetMonth');
+        if (select && dated.length && dated.every(value => value === dated[0]) && dated[0] !== select.value && [...select.options].some(option => option.value === dated[0])) { select.value = dated[0]; monthValue = dated[0]; }
         const ready = list.filter(item => item.amount && item.date);
         dialog.querySelector('#sheetSum').textContent = list.length ? `${list.length} ${list.length === 1 ? 'Beleg' : 'Belege'} · zusammen ${money(sumOf(list))}${ready.length < list.length ? ` · ${list.length - ready.length} noch ohne Datum oder Betrag` : ''}` : 'Noch kein Beleg.';
         dialog.querySelector('#sheetSubmit').disabled = busy || !pages.length || pages.some(page => page.status === 'läuft') || !list.length || ready.length < list.length;
@@ -167,11 +171,11 @@
             const usable = pages.filter(page => page.status !== 'läuft' && page.blob);
             let pos = 0;
             for (const [index, page] of usable.entries()) {
-                status.textContent = `Blatt ${index + 1} von ${usable.length} wird gespeichert …`;
+                status.textContent = `Seite ${index + 1} von ${usable.length} wird gespeichert …`;
                 // Das Blatt als PDF (eine Seite) – das Original für die Buchhaltung
                 let path = '';
                 try {
-                    const pdf = await DocPdf.build({ pages: [{ blob: page.blob, width: page.width, height: page.height, words: [] }], title: `Belegblatt ${monthValue} · Blatt ${index + 1}`, subject: `Parkbelege ${monthValue}`, author: me.full_name || '', keywords: ['Belegblatt', monthValue] });
+                    const pdf = await DocPdf.build({ pages: [{ blob: page.blob, width: page.width, height: page.height, words: [] }], title: `Belegblatt ${monthValue} · Seite ${index + 1}`, subject: `Parkbelege ${monthValue}`, author: me.full_name || '', keywords: ['Belegblatt', monthValue] });
                     path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-belegblatt-${index + 1}.pdf`;
                     const upload = await client.storage.from('schaeden').upload(path, pdf, { contentType: 'application/pdf' });
                     if (upload.error) throw upload.error;
@@ -181,7 +185,7 @@
                 const sheet = await client.from('tt_receipt_sheets').insert({ profile_id: me.id, person_name: me.full_name || me.email || '', month: monthValue, page: index + 1, file_path: path, receipts_count: page.receipts.length }).select('id').single();
                 if (sheet.error) throw sheet.error;
                 for (const [receiptIndex, item] of page.receipts.entries()) {
-                    status.textContent = `Blatt ${index + 1}: Beleg ${receiptIndex + 1} von ${page.receipts.length} wird gespeichert …`;
+                    status.textContent = `Seite ${index + 1}: Beleg ${receiptIndex + 1} von ${page.receipts.length} wird gespeichert …`;
                     pos += 1;
                     let photoPath = path;
                     if (item.thumb) { try { photoPath = await TerminCloud.uploadPhoto(new File([item.thumb], 'beleg.jpg', { type: 'image/jpeg' }), folder); } catch (error) { photoPath = path; } }
@@ -212,24 +216,26 @@
         dialog.id = 'sheetDialog';
         dialog.setAttribute('aria-labelledby', 'sheetTitle');
         const head = el('div', 'sheet-head');
-        const title = el('h2', '', 'Parkbelege vom Blatt'); title.id = 'sheetTitle';
+        const title = el('h2', '', 'Belegblatt scannen'); title.id = 'sheetTitle';
         const close = el('button', 'button-secondary', 'Schließen'); close.type = 'button';
         head.append(title, close);
-        const hint = el('p', 'field-hint sheet-hint', 'So geht es: Alle Parkbelege des Monats im Original auf weiße DIN-A4-Blätter kleben – nebeneinander und untereinander, nicht überlappend, Schrift nach oben. Dann jedes Blatt einmal scannen. Die App findet die Belege darauf und listet sie auf; die Blätter bleiben als Original gespeichert, damit die Buchhaltung sie ausdrucken kann. Die Blätter bitte aufheben.');
+        const hint = el('p', 'field-hint sheet-hint', 'So geht es: Alle Park- und Tankbelege des Monats im Original auf weiße DIN-A4-Blätter kleben – nebeneinander und untereinander, nicht überlappend, Schrift nach oben, Seite 1, 2, 3 … Dann jede Seite einmal scannen – bei gutem Licht, gerade von oben, scharf. Die App findet die Belege darauf und listet sie auf; die Seiten bleiben als Original gespeichert, damit die Buchhaltung sie ausdrucken kann. Die Blätter bitte aufheben.');
         const monthLabel = el('label', 'field-label', 'Für welchen Monat?'); monthLabel.htmlFor = 'sheetMonth';
         const month = el('select'); month.id = 'sheetMonth';
         months().forEach(item => { const option = el('option', '', item.label); option.value = item.value; month.append(option); });
+        // In den ersten Tagen eines Monats geht es fast immer um den Vormonat (Monatsprüfung, Frist) – der ist dann vorgewählt.
+        if (new Date().getDate() <= 10 && month.options.length > 1) month.value = month.options[1].value;
         monthValue = month.value;
         month.addEventListener('change', () => { monthValue = month.value; });
         const capture = el('div', 'doc-capture sheet-capture');
         const scan = el('button', 'button-primary big-button doc-capture-button'); scan.type = 'button'; scan.id = 'sheetScan';
-        scan.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 15h16"/></svg><span>Blatt scannen</span>';
+        scan.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 15h16"/></svg><span>Seite scannen</span>';
         const gallery = el('label', 'button-secondary doc-gallery-button', 'Fotos aus der Galerie wählen'); gallery.htmlFor = 'sheetPhotos';
         const input = el('input'); input.type = 'file'; input.accept = 'image/*'; input.multiple = true; input.id = 'sheetPhotos'; input.className = 'visually-hidden';
         capture.append(scan, gallery, input);
-        const pagesTitle = el('span', 'field-label', 'Gescannte Blätter');
+        const pagesTitle = el('span', 'field-label', 'Gescannte Seiten');
         const pageList = el('ul', 'sheet-pages'); pageList.id = 'sheetPages';
-        const empty = el('p', 'field-hint', 'Noch kein Blatt gescannt.'); empty.id = 'sheetPagesEmpty';
+        const empty = el('p', 'field-hint', 'Noch keine Seite gescannt.'); empty.id = 'sheetPagesEmpty';
         const receiptsTitle = el('span', 'field-label', 'Erkannte Belege – bitte prüfen');
         const receipts = el('div', 'sheet-receipts'); receipts.id = 'sheetReceipts';
         const foot = el('div', 'sheet-foot');
@@ -263,12 +269,12 @@
         if (!summary || !single || document.getElementById('sheetOpen')) return;
         const box = el('div', 'sheet-open-box');
         const button = el('button', 'button-primary big-button sheet-open-button'); button.type = 'button'; button.id = 'sheetOpen';
-        button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Parkbelege vom Blatt scannen</span>';
+        button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Belegblatt scannen (Park- und Tankbelege)</span>';
         button.addEventListener('click', open);
-        const note = el('p', 'field-hint', 'Am Monatsende: alle Parkbelege auf weißes Papier kleben und hier einmal scannen – nicht jeden Beleg einzeln. Einzeln nur für Tankbelege oder Ausnahmen.');
+        // R118: Belege nur noch über das Belegblatt – kein einzelner Upload mehr (für alle, Park- und Tankbelege).
+        const note = el('p', 'field-hint', 'Alle Park- und Tankbelege des Monats auf weißes Papier kleben (Seite 1, 2, 3 …) und hier einmal scannen – nicht jeden Beleg einzeln. Die Seiten bleiben als Original gespeichert.');
         box.append(button, note);
-        single.textContent = 'Einzelnen Beleg einreichen (Tanken, Ausnahme)';
-        single.classList.remove('button-primary'); single.classList.add('button-secondary');
+        single.hidden = true;
         single.before(box);
     }
     const start = () => { if (core()) mount(); };

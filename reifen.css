@@ -95,3 +95,18 @@ button, input, textarea { font: inherit; }
 .tyre-brakes-where { display: grid; gap: 0; margin-block: 4px 0; margin-inline: 34px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 10px; background: #fff; }
 .tyre-brakes-where .tyre-check-row { min-height: 36px; }
 @media (max-width: 480px) { .tyre-tile { font-size: .74rem; padding: 8px 6px; } .tyre-tile strong { font-size: 1.4rem; } }
+
+/* R119: Schäden – für beide Seiten sichtbar, mit Fotos */
+.tyre-damages { display: grid; gap: 6px; margin-top: 6px; }
+.tyre-damages-title { color: var(--soft); font-size: .82rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.tyre-damage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff8ef; font-size: .9rem; }
+.tyre-damage[data-status="offen"] { background: #fdeeee; }
+.tyre-damage[data-source="werkstatt"] { background: #eef4fb; }
+.tyre-damage b { font-weight: 800; }
+.tyre-damage small { display: block; color: var(--soft); }
+.tyre-damage-photos { display: flex; flex-wrap: wrap; gap: 6px; }
+.tyre-damage-photos button { width: 56px; height: 56px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: #e9eef5; overflow: hidden; cursor: pointer; }
+.tyre-damage-photos img { width: 100%; height: 100%; object-fit: cover; }
+.tyre-hint { color: var(--soft); font-size: .88rem; }
+.tyre-photo-dialog img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; }
+.tyre-button-damage { border-color: #c55; color: #a33; }

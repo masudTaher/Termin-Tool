@@ -12,7 +12,7 @@
    <body data-page="fahrzeugakte">
       <main class="container">
          <div class="page-heading fleet-heading">
-            <div class="fleet-heading-cars"><p class="page-kicker">ONLINE · FUHRPARK</p><h1>Fuhrpark und Schäden</h1><p>Die Bereiche findest du links im Menü unter „Fuhrpark“: Übersicht (offene Punkte), Fahrzeuge, Werkstatt, Fahrerakte, Heidelberg, Düsseldorf, Tankkarten und Archiv. Ein Tipp auf ein Auto zeigt Zustand, Schäden und Reparaturen.</p></div>
+            <div class="fleet-heading-cars"><p class="page-kicker">ONLINE · FUHRPARK</p><h1>Fuhrpark</h1><p>Die Fahrzeug-Tafel zeigt jedes Auto als Karte: Stand, Kilometer, Tank, Reifen, Tankkarte, Schäden und Meldungen. Ein Tipp öffnet die Akte mit Übersicht, Schäden, Verlauf und Einstellungen. Die anderen Bereiche stehen links im Menü.</p></div>
             <div class="fleet-heading-fuel"><p class="page-kicker">ONLINE · TANKKARTEN</p><h1>Tankkarten</h1><p>Wer hat welche Karte? Ausgeben und zurücknehmen kann nur der Admin.</p></div>
             <div class="fleet-heading-actions"><button type="button" id="enableNotifications" class="button-secondary" hidden>Benachrichtigungen einschalten</button><button type="button" id="fileReload" class="button-secondary">Aktualisieren</button></div>
          </div>
@@ -38,10 +38,10 @@
 
             <section class="fleet-board" aria-labelledby="boardTitle" id="boardSection" data-fleet-panel="fahrzeuge">
                <div class="board-toolbar" id="boardToolbar">
-                  <h2 id="boardTitle" class="board-title">Fahrzeuge</h2>
+                  <h2 id="boardTitle" class="board-title">Fahrzeug-Tafel</h2>
                   <label class="board-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></svg><input id="fleetSearch" type="search" autocomplete="off" placeholder="Kennzeichen, Modell oder Fahrer suchen" aria-label="Fahrzeuge durchsuchen"></label>
                   <label class="board-sort"><span>Sortierung</span><select id="fleetSort"><option value="standard">Wichtiges zuerst</option><option value="kennzeichen">Kennzeichen</option><option value="dauer">Am längsten unterwegs</option><option value="kilometer">Kilometerstand</option></select></label>
-                  <div class="view-switch" role="group" aria-label="Ansicht"><button type="button" data-fleet-view="liste" aria-pressed="true">Liste</button><button type="button" data-fleet-view="kacheln" aria-pressed="false">Kacheln</button></div>
+                  <div class="view-switch" role="group" aria-label="Ansicht"><button type="button" data-fleet-view="kacheln" aria-pressed="true">Tafel</button><button type="button" data-fleet-view="liste" aria-pressed="false">Liste</button></div>
                   <button type="button" id="vehicleAddOpen" class="button-primary board-add">+ Fahrzeug</button>
                </div>
                <div class="fleet-filter" id="fleetFilter" role="group" aria-label="Nach Zustand filtern">
@@ -115,7 +115,7 @@
             </details>
 
             <div id="fileBackdrop" class="drawer-backdrop" hidden></div>
-            <section id="vehicleFile" class="directory-card vehicle-file file-drawer" role="dialog" aria-labelledby="fileTitle" tabindex="-1" hidden>
+            <section id="vehicleFile" class="directory-card vehicle-file file-page" aria-labelledby="fileTitle" tabindex="-1" hidden>
                <div class="drawer-bar">
                   <button type="button" id="fileCloseButton" class="button-secondary">← Zur Übersicht</button>
                   <button type="button" id="fileRefresh" class="button-quiet">Aktualisieren</button>
@@ -124,11 +124,17 @@
                </div>
                <div class="fleet-log-heading">
                   <div class="file-hero"><span id="fileArt" class="vehicle-art"></span><div><h2 id="fileTitle"></h2><p id="fileSubtitle"></p><div id="fileBadges" class="vehicle-card-badges"></div></div></div>
-                  <div class="portal-tabs file-tabs"><button type="button" data-file-tab="current" class="is-active">Aktuell</button><button type="button" data-file-tab="archive">Archiv</button></div>
+                  <!-- R119: Die Akte als ganze Seite mit Reitern – Übersicht, Schäden, Verlauf, Einstellungen -->
+                  <div class="portal-tabs file-tabs" role="tablist" aria-label="Bereiche der Fahrzeugakte">
+                     <button type="button" role="tab" data-file-tab="uebersicht" class="is-active">Übersicht</button>
+                     <button type="button" role="tab" data-file-tab="schaeden">Schäden<b class="count-badge" id="fileTabDamages" hidden></b></button>
+                     <button type="button" role="tab" data-file-tab="verlauf">Verlauf</button>
+                     <button type="button" role="tab" data-file-tab="einstellungen">Einstellungen</button>
+                  </div>
                </div>
 
                <div class="file-layout">
-                  <div class="file-side">
+                  <div class="file-side" id="fileSide">
                      <div class="sketch-wrap">
                         <div id="fileSketch"></div>
                         <ul class="sketch-legend">
@@ -139,60 +145,70 @@
                         </ul>
                      </div>
                      <dl id="fileState" class="vehicle-state"></dl>
-                     <form id="fileSettings" class="fleet-form">
-                        <label for="fileAssigned">Reserviert für (fester Fahrer)</label>
-                        <select id="fileAssigned"></select>
-                        <div id="fileAssignedNameBox" class="fleet-inline" hidden>
-                           <input id="fileAssignedName" type="text" maxlength="80" autocomplete="off" placeholder="Name, z. B. Herr Vizechef">
-                           <button type="button" id="fileAssignedNameSave" class="button-secondary">Speichern</button>
-                        </div>
-                        <label for="filePreferred">Stammfahrzeug von (bevorzugt, nicht reserviert)</label>
-                        <select id="filePreferred"></select>
-                        <p class="field-hint">R93: Bei dieser Person steht das Auto in der App ganz oben („Dein Stammfahrzeug“) und lässt sich mit einem Tipp wieder übernehmen, wenn sie selbst zuletzt gefahren ist. Andere Dolmetscher dürfen es trotzdem nehmen – anders als bei „Reserviert für“.</p>
-                        <p class="field-hint">Ein reserviertes Fahrzeug sehen andere Dolmetscher im Portal nicht. Hat die Person kein Konto in der App (z. B. der Vizechef), wähle „Anderer Name“ und trag den Namen selbst ein.</p>
-                        <span class="field-label" id="fileFixTitle">Stand korrigieren</span>
-                        <p class="field-hint">Falsch eingetragen? Trag hier den richtigen Kilometerstand oder Parkort ein – ein Feld genügt. Der bisherige Wert steht grau im Feld.</p>
-                        <label for="fileMileage">Kilometerstand</label>
-                        <input id="fileMileage" type="number" min="0" step="1" inputmode="numeric" placeholder="km">
-                        <label for="fileParking">Parkort</label>
-                        <input id="fileParking" type="text" maxlength="80" list="fileParkingList" autocomplete="off" placeholder="Parkort">
-                        <datalist id="fileParkingList"></datalist>
-                        <button type="submit" class="button-secondary" id="fileFixSave">Korrektur speichern</button>
-                     </form>
-                     <div class="fleet-form file-photo">
-                        <label for="filePhoto">Eigenes Foto vom Fahrzeug</label>
-                        <input id="filePhoto" type="file" accept="image/*">
-                        <button type="button" id="filePhotoRemove" class="button-quiet-danger" hidden>Foto entfernen</button>
-                     </div>
-                     <div class="fleet-form file-manage">
-                        <span class="field-label">Fahrzeug verwalten</span>
-                        <p id="fileService" class="file-service" hidden></p>
-                        <div class="file-manage-buttons">
-                           <button type="button" id="fileReturnOpen" class="button-primary" hidden>Rückgabe eintragen</button>
-                           <button type="button" id="vehicleEditOpen" class="button-secondary">Daten bearbeiten</button>
-                           <button type="button" id="serviceOpen" class="button-secondary">Werkstatt / sperren</button>
-                           <button type="button" id="tyreStateOpen" class="button-secondary">Reifen / Extras für ATU</button>
-                           <button type="button" id="vehicleRetire" class="button-quiet-danger">Tausch / Rückgabe / abgeben</button>
-                           <button type="button" id="vehicleDelete" class="button-quiet-danger" hidden>Endgültig löschen</button>
-                        </div>
-                     </div>
                   </div>
                   <div class="file-main">
-                     <div data-file-panel="current">
+                     <div data-file-panel="uebersicht">
+                        <div class="file-quick" id="fileQuick"></div>
+                        <h3 class="file-heading">Zuletzt am Fahrzeug</h3>
+                        <ol id="fileTimeline" class="file-timeline"></ol>
+                     </div>
+                     <div data-file-panel="schaeden" hidden>
                         <div class="file-heading-row"><h3 class="file-heading">Schäden am Fahrzeug</h3><button type="button" class="button-secondary" id="staffDamageOpen">Schaden eintragen</button></div>
                         <ul id="fileDamages" class="directory-list file-list"></ul>
                         <h3 class="file-heading">Offene Meldungen</h3>
                         <ul id="fileAlerts" class="directory-list file-list"></ul>
+                        <details class="pay-fold file-fold"><summary>Reparierte Schäden und erledigte Meldungen (Archiv)</summary>
+                           <h3 class="file-heading">Reparierte Schäden</h3>
+                           <ul id="fileDamagesArchive" class="directory-list file-list"></ul>
+                           <h3 class="file-heading">Erledigte Meldungen</h3>
+                           <ul id="fileAlertsArchive" class="directory-list file-list"></ul>
+                        </details>
                      </div>
-                     <div data-file-panel="archive" hidden>
-                        <h3 class="file-heading">Reparierte Schäden</h3>
-                        <ul id="fileDamagesArchive" class="directory-list file-list"></ul>
-                        <h3 class="file-heading">Erledigte Meldungen</h3>
-                        <ul id="fileAlertsArchive" class="directory-list file-list"></ul>
+                     <div data-file-panel="verlauf" hidden>
                         <h3 class="file-heading">Fahrten und Übergaben</h3>
                         <div class="fleet-table-wrap"><table class="fleet-table"><thead><tr><th>Datum</th><th>Fahrer/in</th><th>Zeit</th><th>Kilometer</th><th>Tank</th><th>Parkort</th><th>Innen</th><th>Außen</th><th>Hinweis</th><th></th></tr></thead><tbody id="fileHandovers"></tbody></table></div>
                         <h3 class="file-heading">Verlauf: Tausch, Rückgabe, Aufnahme</h3>
                         <ul id="fileEvents" class="directory-list file-list vehicle-events"></ul>
+                     </div>
+                     <div data-file-panel="einstellungen" hidden>
+                        <form id="fileSettings" class="fleet-form">
+                           <label for="fileAssigned">Reserviert für (fester Fahrer)</label>
+                           <select id="fileAssigned"></select>
+                           <div id="fileAssignedNameBox" class="fleet-inline" hidden>
+                              <input id="fileAssignedName" type="text" maxlength="80" autocomplete="off" placeholder="Name, z. B. Herr Vizechef">
+                              <button type="button" id="fileAssignedNameSave" class="button-secondary">Speichern</button>
+                           </div>
+                           <label for="filePreferred">Stammfahrzeug von (bevorzugt, nicht reserviert)</label>
+                           <select id="filePreferred"></select>
+                           <p class="field-hint">R93: Bei dieser Person steht das Auto in der App ganz oben („Dein Stammfahrzeug“) und lässt sich mit einem Tipp wieder übernehmen, wenn sie selbst zuletzt gefahren ist. Andere Dolmetscher dürfen es trotzdem nehmen – anders als bei „Reserviert für“.</p>
+                           <p class="field-hint">Ein reserviertes Fahrzeug sehen andere Dolmetscher im Portal nicht. Hat die Person kein Konto in der App (z. B. der Vizechef), wähle „Anderer Name“ und trag den Namen selbst ein.</p>
+                           <span class="field-label" id="fileFixTitle">Stand korrigieren</span>
+                           <p class="field-hint">Falsch eingetragen? Trag hier den richtigen Kilometerstand oder Parkort ein – ein Feld genügt. Der bisherige Wert steht grau im Feld.</p>
+                           <label for="fileMileage">Kilometerstand</label>
+                           <input id="fileMileage" type="number" min="0" step="1" inputmode="numeric" placeholder="km">
+                           <label for="fileParking">Parkort</label>
+                           <input id="fileParking" type="text" maxlength="80" list="fileParkingList" autocomplete="off" placeholder="Parkort">
+                           <datalist id="fileParkingList"></datalist>
+                           <button type="submit" class="button-secondary" id="fileFixSave">Korrektur speichern</button>
+                        </form>
+                        <div class="fleet-form file-photo">
+                           <label for="filePhoto">Eigenes Foto vom Fahrzeug</label>
+                           <input id="filePhoto" type="file" accept="image/*">
+                           <button type="button" id="filePhotoRemove" class="button-quiet-danger" hidden>Foto entfernen</button>
+                        </div>
+                        <div class="fleet-form file-manage">
+                           <span class="field-label">Fahrzeug verwalten</span>
+                           <p id="fileService" class="file-service" hidden></p>
+                           <div class="file-manage-buttons">
+                              <button type="button" id="fileReturnOpen" class="button-primary" hidden>Rückgabe eintragen</button>
+                              <button type="button" id="vehicleTakeOffice" class="button-secondary">Ich übernehme das Auto selbst</button>
+                              <button type="button" id="vehicleEditOpen" class="button-secondary">Daten bearbeiten</button>
+                              <button type="button" id="serviceOpen" class="button-secondary">Werkstatt / sperren</button>
+                              <button type="button" id="tyreStateOpen" class="button-secondary">Reifen / Extras für ATU</button>
+                              <button type="button" id="vehicleRetire" class="button-quiet-danger">Tausch / Rückgabe / abgeben</button>
+                              <button type="button" id="vehicleDelete" class="button-quiet-danger" hidden>Endgültig löschen</button>
+                           </div>
+                        </div>
                      </div>
                   </div>
                </div>
