@@ -99,7 +99,7 @@ button, input, textarea { font: inherit; }
 /* R119: Schäden – für beide Seiten sichtbar, mit Fotos */
 .tyre-damages { display: grid; gap: 6px; margin-top: 6px; }
 .tyre-damages-title { color: var(--soft); font-size: .82rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
-.tyre-damage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff8ef; font-size: .9rem; }
+.tyre-damage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff8ef; font-size: .9rem; }
 .tyre-damage[data-status="offen"] { background: #fdeeee; }
 .tyre-damage[data-source="werkstatt"] { background: #eef4fb; }
 .tyre-damage b { font-weight: 800; }
@@ -110,3 +110,31 @@ button, input, textarea { font: inherit; }
 .tyre-hint { color: var(--soft); font-size: .88rem; }
 .tyre-photo-dialog img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; }
 .tyre-button-damage { border-color: #c55; color: #a33; }
+
+/* R121: Fahrzeugskizze mit nummerierten Schäden (wie im Portal) */
+.tyre-sketch-wrap { width: min(220px, 100%); margin: 0 auto; }
+.tyre-damage-board { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: start; }
+.tyre-damage-board .tyre-sketch-wrap { width: 150px; }
+.tyre-damage-list { display: grid; gap: 6px; }
+.tyre-damage-no { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-inline-end: 6px; border-radius: 50%; background: #7a8798; color: #fff; font-size: .78rem; font-weight: 800; }
+.tyre-damage[data-status="offen"] .tyre-damage-no { background: #d64545; }
+.tyre-damage[data-status="in Arbeit"] .tyre-damage-no { background: #c98a1b; }
+.tyre-damage.is-highlighted { outline: 3px solid #d98a00; }
+.car-sketch { display: block; width: 100%; height: auto; touch-action: manipulation; }
+.car-sketch.is-pickable { cursor: crosshair; }
+.sketch-body { fill: #fff; stroke: #41506a; stroke-width: 2.2; }
+.sketch-glass { fill: #dfeaf7; stroke: #41506a; stroke-width: 1.4; }
+.sketch-line { fill: none; stroke: #c7d0dc; stroke-width: 1.3; }
+.sketch-wheel { fill: #41506a; }
+.sketch-mirror { fill: #fff; stroke: #41506a; stroke-width: 1.4; }
+.sketch-light { fill: #f3d36b; stroke: #41506a; stroke-width: 1; }
+.sketch-light-rear { fill: #e06a6a; }
+.sketch-label { fill: #6b7a90; font-size: 9px; font-weight: 700; letter-spacing: .08em; }
+.sketch-marker { cursor: pointer; }
+.sketch-marker circle { fill: #d64545; stroke: #fff; stroke-width: 1.6; }
+.sketch-marker[data-status="bekannt"] circle { fill: #7a8798; }
+.sketch-marker[data-status="in Arbeit"] circle { fill: #c98a1b; }
+.sketch-marker text { fill: #fff; font-size: 10px; font-weight: 700; pointer-events: none; }
+.sketch-picked-ring { fill: rgba(31, 94, 160, .25); stroke: #1f5ea0; stroke-width: 2.2; }
+.sketch-picked-cross { stroke: #1f5ea0; stroke-width: 2.2; }
+@media (max-width: 640px) { .tyre-damage-board { grid-template-columns: minmax(0, 1fr); } .tyre-damage-board .tyre-sketch-wrap { width: 170px; margin: 0 auto; } }

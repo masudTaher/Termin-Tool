@@ -89,8 +89,9 @@
                <label class="tyre-check-row"><input type="radio" name="tyreDamageStage" value="abholung" checked><span>Bei der Abholung (war schon da)</span></label>
                <label class="tyre-check-row"><input type="radio" name="tyreDamageStage" value="rueckgabe"><span>Bei der Rückgabe</span></label>
             </div>
-            <label for="tyreDamageZone">Wo am Auto?</label>
-            <select id="tyreDamageZone"><option value="">Bitte wählen</option><option>vorne links</option><option>vorne rechts</option><option>vorne Mitte</option><option>hinten links</option><option>hinten rechts</option><option>hinten Mitte</option><option>Seite links</option><option>Seite rechts</option><option>Dach</option><option>Scheibe</option><option>Reifen / Felge</option><option>Innenraum</option><option>Sonstiges</option></select>
+            <span class="tyre-brakes-label">Wo am Auto? – Stelle in der Skizze antippen</span>
+            <div class="tyre-sketch-wrap"><div id="tyreDamageSketch"></div></div>
+            <p id="tyreDamageZone" class="tyre-hint" data-zone="">Noch keine Stelle gewählt.</p>
             <label for="tyreDamageCategory">Art</label>
             <select id="tyreDamageCategory"><option>Kratzer</option><option>Delle</option><option>Schramme</option><option>Steinschlag / Glas</option><option>Reifen / Felge</option><option>Unfallschaden</option><option>Innenraum</option><option>Sonstiges</option></select>
             <label for="tyreDamageText">Beschreibung</label>
@@ -106,6 +107,7 @@
       <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
       <script src="cloudConfig.js"></script>
       <script src="cloudClient.js"></script>
+      <script src="carSketch.js"></script>
       <script src="reifenApp.js"></script>
    </body>
 </html>

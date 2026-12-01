@@ -100,17 +100,28 @@
         photoUrls.set(path, url);
         return url;
     }
+    // Skizze mit nummerierten Schäden (wie im Portal) + nummerierte Liste; Tipp auf eine Nummer hebt den Eintrag hervor.
     function damageList(item) {
         const list = Array.isArray(item.damages) ? item.damages : [];
         if (!list.length) return null;
         const box = el('div', 'tyre-damages');
         box.append(el('span', 'tyre-damages-title', `${list.length} ${list.length === 1 ? 'bekannter Schaden' : 'bekannte Schäden'} am Fahrzeug`));
-        list.forEach(damage => {
+        const board = el('div', 'tyre-damage-board');
+        const sketchWrap = el('div', 'tyre-sketch-wrap');
+        const entries = el('div', 'tyre-damage-list');
+        board.append(sketchWrap, entries);
+        box.append(board);
+        if (typeof CarSketch !== 'undefined') {
+            const sketch = CarSketch.create(sketchWrap, { onMarker: marker => { const target = entries.querySelector(`[data-damage="${marker.id}"]`); if (!target) return; target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.classList.add('is-highlighted'); window.setTimeout(() => target.classList.remove('is-highlighted'), 1600); } });
+            sketch.setMarkers(list.map((damage, index) => ({ id: damage.id, x: damage.pos_x, y: damage.pos_y, status: damage.status, number: index + 1, label: [damage.zone, damage.category].filter(Boolean).join(' · ') })));
+        }
+        list.forEach((damage, index) => {
             const row = el('div', 'tyre-damage');
             row.dataset.status = damage.status || '';
             row.dataset.source = damage.source || '';
+            row.dataset.damage = damage.id || '';
             const text = el('span');
-            text.append(el('b', null, [damage.zone, damage.category].filter(Boolean).join(' · ') || 'Schaden'));
+            text.append(el('span', 'tyre-damage-no', String(index + 1)), el('b', null, [damage.zone, damage.category].filter(Boolean).join(' · ') || 'Schaden'));
             if (damage.description) text.append(document.createTextNode(` – ${damage.description}`));
             text.append(el('small', null, [STATUS_TEXT[damage.status] || damage.status, damage.source === 'werkstatt' ? `Werkstatt, ${STAGE_TEXT[damage.stage] || 'festgehalten'}` : (damage.reporter_name ? `gemeldet von ${damage.reporter_name}` : ''), damage.created_at ? new Date(damage.created_at).toLocaleDateString('de-DE') : ''].filter(Boolean).join(' · ')));
             const photos = el('span', 'tyre-damage-photos');
@@ -123,17 +134,28 @@
                 photos.append(thumb);
             });
             row.append(text, photos);
-            box.append(row);
+            entries.append(row);
         });
         return box;
     }
     let damageItem = null;
+    let pickSketch = null;
+    let picked = null;
     function openDamage(item, stage = 'abholung') {
         if (!whoName()) { status('Bitte zuerst unten deinen Namen eintragen – dann steht er beim Schaden dabei.', 'info'); $('tyreWho').focus(); return; }
         damageItem = item;
         $('tyreDamageTitle').textContent = `${item.plate} · ${item.vehicle || ''}`.trim();
         document.querySelectorAll('input[name=tyreDamageStage]').forEach(input => { input.checked = input.value === stage; });
-        $('tyreDamageZone').value = ''; $('tyreDamageCategory').value = 'Kratzer'; $('tyreDamageText').value = ''; $('tyreDamagePhotos').value = '';
+        // Skizze: vorhandene Schäden nummeriert, neue Stelle antippen
+        picked = null;
+        const zoneInfo = $('tyreDamageZone');
+        zoneInfo.textContent = 'Noch keine Stelle gewählt – bitte in der Skizze antippen.'; zoneInfo.dataset.zone = '';
+        if (typeof CarSketch !== 'undefined') {
+            pickSketch = CarSketch.create($('tyreDamageSketch'), { onPick: position => { picked = position; const zone = CarSketch.zoneLabel(position.x, position.y); zoneInfo.textContent = `Stelle: ${zone}`; zoneInfo.dataset.zone = zone; } });
+            const list = Array.isArray(item.damages) ? item.damages : [];
+            pickSketch.setMarkers(list.map((damage, index) => ({ id: damage.id, x: damage.pos_x, y: damage.pos_y, status: damage.status, number: index + 1, label: [damage.zone, damage.category].filter(Boolean).join(' · ') })));
+        }
+        $('tyreDamageCategory').value = 'Kratzer'; $('tyreDamageText').value = ''; $('tyreDamagePhotos').value = '';
         $('tyreDamageStatus').hidden = true; $('tyreDamageOk').disabled = false;
         $('tyreDamage').showModal();
     }
@@ -144,9 +166,9 @@
         const item = damageItem;
         if (!item) return;
         const stage = document.querySelector('input[name=tyreDamageStage]:checked')?.value || 'abholung';
-        const zone = $('tyreDamageZone').value; const category = $('tyreDamageCategory').value; const text = $('tyreDamageText').value.trim();
+        const zone = $('tyreDamageZone').dataset.zone || ''; const category = $('tyreDamageCategory').value; const text = $('tyreDamageText').value.trim();
         const files = [...($('tyreDamagePhotos').files || [])];
-        if (!zone) { $('tyreDamageZone').focus(); status('Bitte angeben, wo am Auto der Schaden ist.', 'info'); return; }
+        if (!picked) { status('Bitte in der Skizze antippen, wo am Auto der Schaden ist.', 'info'); $('tyreDamageSketch').scrollIntoView({ block: 'center' }); return; }
         if (!text && !files.length) { $('tyreDamageText').focus(); status('Bitte den Schaden kurz beschreiben oder ein Foto dazugeben.', 'info'); return; }
         const info = $('tyreDamageStatus'); info.hidden = false; $('tyreDamageOk').disabled = true;
         const paths = [];
@@ -160,11 +182,13 @@
             paths.push(path);
         }
         info.textContent = 'Wird gespeichert …';
-        const { data: damage, error } = await client.rpc('tt_tyre_damage', { p_token: token, p_item: item.id, p_stage: stage, p_zone: zone, p_category: category, p_description: text, p_by: whoName(), p_photos: paths });
+        let { data: damage, error } = await client.rpc('tt_tyre_damage', { p_token: token, p_item: item.id, p_stage: stage, p_zone: zone, p_category: category, p_description: text, p_by: whoName(), p_photos: paths, p_pos_x: picked.x, p_pos_y: picked.y });
+        // Ohne Update 71 kennt die Datenbank die Position noch nicht – dann ohne sie speichern.
+        if (error && missing(error)) ({ data: damage, error } = await client.rpc('tt_tyre_damage', { p_token: token, p_item: item.id, p_stage: stage, p_zone: zone, p_category: category, p_description: text, p_by: whoName(), p_photos: paths }));
         $('tyreDamageOk').disabled = false;
         if (error) { info.textContent = invalid(error) ? 'Dieser Link ist nicht mehr gültig.' : missing(error) ? 'Dieser Schritt ist in der Datenbank noch nicht eingerichtet (Update 70 fehlt). Bitte dem Büro Bescheid sagen.' : TerminCloud.germanError(error); return; }
         $('tyreDamage').close();
-        item.damages = [damage, ...(Array.isArray(item.damages) ? item.damages : [])];
+        item.damages = [...(Array.isArray(item.damages) ? item.damages : []), damage];
         status(`${item.plate}: Schaden festgehalten${paths.length ? ` mit ${paths.length} ${paths.length === 1 ? 'Foto' : 'Fotos'}` : ''} – das Büro sieht ihn in der Fahrzeugakte.`, 'success');
         render();
     });
