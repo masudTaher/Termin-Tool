@@ -22,6 +22,7 @@
             print: 'Drucken / als PDF speichern',
             qr: 'App öffnen: Code mit der Handy-Kamera scannen',
             contents: 'Inhalt',
+            groups: { label: 'Für wen?', alle: 'Alle', fest: 'Festangestellte', temporaer: 'Temporär' },
             zoomHint: 'Nach links wischen für den nächsten Schritt · Bild antippen = größer',
             zoom: 'Bild größer zeigen',
             close: 'Schließen',
@@ -68,7 +69,7 @@
                     ['13e-unterlage-seiten', 'Ansehen und prüfen', 'Danach siehst du die Seite groß – mit [[Vergrößern]] ganz genau. Passt alles, tippe [[Passt – weiter]]; stimmt der Rand nicht: [[Ecken anpassen]].'],
                     ['13f-unterlage-senden', 'Prüfen und senden', '[[Als PDF senden]] tippen. Fehlt eine Seite, sagt dir die App vorher Bescheid.']
                 ] },
-                { id: 'arbeitstage', title: 'Arbeitstage', badge: 'Temporär', lead: 'Sag der Einsatzleitung, wann du arbeiten kannst – ein Tipp pro Tag.', steps: [
+                { id: 'arbeitstage', title: 'Arbeitstage', badge: 'Temporär', group: 'temporaer', lead: 'Sag der Einsatzleitung, wann du arbeiten kannst – ein Tipp pro Tag.', steps: [
                     ['04b-morgen-frage', '„Kannst du morgen arbeiten?“', 'Fragt die Einsatzleitung für morgen an, steht die Frage oben auf der Startseite: [[Ja, ich kann]] oder [[Nein, ich kann nicht]].'],
                     ['14-arbeitstage', 'Tage eintragen', 'Unter [[Arbeitstage]] für jeden Tag [[Kann]] oder [[Kann nicht]] tippen.'],
                     ['14c-wochenplan', 'Wochenplan', 'Jeden Freitag um 15 Uhr fragt die App nach der nächsten Woche. Samstag und Sonntag erinnert sie noch einmal.'],
@@ -76,7 +77,7 @@
                 ], tips: [
                     ['Wochenende', 'Samstag und Sonntag stehen nur bei Dolmetschern (Männern) zur Auswahl.']
                 ] },
-                { id: 'zeiten', title: 'Zeiten', badge: 'Fest angestellt', lead: 'Überstunden, Urlaub, Krankheit und Notfall – alles unter [[Zeiten]].', steps: [
+                { id: 'zeiten', title: 'Zeiten', badge: 'Festangestellte', group: 'fest', lead: 'Überstunden, Urlaub, Krankheit und Notfall – alles unter [[Zeiten]].', steps: [
                     ['15-ueberstunden', 'Überstunden', 'Arbeitszeit ist 9 bis 16 Uhr. Was davor oder danach liegt, trägst du mit dem Termin ein – die App rechnet selbst.'],
                     ['15b-urlaub', 'Urlaub beantragen', 'Im Reiter [[Urlaub · Krank · Notfall]]: [[Urlaub]] wählen, von–bis eintragen, [[Urlaub beantragen]] tippen.'],
                     ['15c-krank', 'Krank oder Notfall', '[[Krank]] oder [[Notfall]] wählen und sofort melden – die Einsatzleitung bekommt eine Mitteilung und kann umplanen.'],
@@ -88,7 +89,7 @@
                     ['20-neu-anfordern-start', '„Bitte neues Foto“', 'Ist ein Foto nicht lesbar, bittet das Büro um ein neues. Die Bitte steht rot oben auf der Startseite.'],
                     ['20b-neu-anfordern', 'Neu fotografieren', 'Die Bitte öffnen, [[Foto aufnehmen]] und dann [[Neues Foto senden]] tippen.']
                 ] },
-                { id: 'monatspruefung', title: 'Monatsprüfung', badge: 'Temporär', lead: 'Am Monatsende prüfst du deinen Monat selbst und bestätigst ihn – bis zum Ende des 3. Werktags nach dem 1. (Beispiel: Ist der 1. ein Dienstag, läuft die Frist am Freitag um 23:59 Uhr ab). Wer zu spät ist, kommt in den nächsten Monat.', steps: [
+                { id: 'monatspruefung', title: 'Monatsprüfung', badge: 'Temporär', group: 'temporaer', lead: 'Am Monatsende prüfst du deinen Monat selbst und bestätigst ihn – bis zum Ende des 3. Werktags nach dem 1. (Beispiel: Ist der 1. ein Dienstag, läuft die Frist am Freitag um 23:59 Uhr ab). Wer zu spät ist, kommt in den nächsten Monat.', steps: [
                     ['21-monatspruefung-start', 'Die Nachricht', 'Am Monatsende steht die Monatsprüfung mit dem Zähler oben auf der Startseite. Antippen – oder unten [[Abrechnung]].'],
                     ['21b-monatspruefung', 'Drei Schritte', '1. Belegblatt gescannt? 2. Arbeitstage prüfen. 3. Bestätigen. Der Zähler zeigt, wie viel Zeit bis zur Frist bleibt.'],
                     ['21c-meine-tage', 'Deine Tage', 'Darunter stehen alle Tage des Monats mit den Aufträgen. Stimmt alles, tippe oben [[Alles stimmt – Monat bestätigen]].'],
@@ -119,6 +120,7 @@
             print: 'طباعة / حفظ بصيغة PDF',
             qr: 'لفتح البوابة: امسح الرمز بكاميرا الجوال',
             contents: 'المحتويات',
+            groups: { label: 'لمن؟', alle: 'الجميع', fest: 'الدائمون', temporaer: 'المؤقتون' },
             zoomHint: 'اسحب جانبًا للخطوة التالية · اضغط على الصورة لتكبيرها',
             zoom: 'تكبير الصورة',
             close: 'إغلاق',
@@ -165,7 +167,7 @@
                     ['13e-unterlage-seiten', 'راجع الصفحة', 'بعد ذلك تُعرض الصفحة: اضغط [[Vergrößern]] لتكبيرها والتأكد منها، ثم [[Passt – weiter]]. إذا لم تكن الحواف صحيحة اضغط [[Ecken anpassen]].'],
                     ['13f-unterlage-senden', 'راجع وأرسل', 'اضغط [[Als PDF senden]]. وإذا نقصت صفحة نبّهتك البوابة قبل الإرسال.']
                 ] },
-                { id: 'arbeitstage', title: 'أيام العمل', badge: 'للمؤقتين', lead: 'أخبر الإدارة متى تستطيع العمل. ضغطة واحدة لكل يوم.', steps: [
+                { id: 'arbeitstage', title: 'أيام العمل', badge: 'للمؤقتين', group: 'temporaer', lead: 'أخبر الإدارة متى تستطيع العمل. ضغطة واحدة لكل يوم.', steps: [
                     ['04b-morgen-frage', 'هل تستطيع العمل غدًا؟', 'عندما تسأل الإدارة عن يوم الغد يظهر السؤال أعلى الصفحة الرئيسية: [[Ja, ich kann]] نعم، أو [[Nein, ich kann nicht]] لا.'],
                     ['14-arbeitstage', 'حدّد أيامك', 'في [[Arbeitstage]] اضغط لكل يوم [[Kann]] أستطيع، أو [[Kann nicht]] لا أستطيع.'],
                     ['14c-wochenplan', 'خطة الأسبوع', 'كل يوم جمعة في الثالثة عصرًا تسألك البوابة عن الأسبوع القادم، وتذكّرك مرة أخرى يومي السبت والأحد.'],
@@ -173,7 +175,7 @@
                 ], tips: [
                     ['نهاية الأسبوع', 'يُعرض يوما السبت والأحد على المترجمين الرجال فقط.']
                 ] },
-                { id: 'zeiten', title: 'الدوام', badge: 'للدائمين', lead: 'العمل الإضافي والإجازة والمرض والطوارئ، كلها في [[Zeiten]].', steps: [
+                { id: 'zeiten', title: 'الدوام', badge: 'للدائمين', group: 'fest', lead: 'العمل الإضافي والإجازة والمرض والطوارئ، كلها في [[Zeiten]].', steps: [
                     ['15-ueberstunden', 'العمل الإضافي', 'الدوام من التاسعة صباحًا إلى الرابعة عصرًا. ما كان قبل ذلك أو بعده تسجّله مع الموعد، والبوابة تحسب المدة.'],
                     ['15b-urlaub', 'طلب إجازة', 'في [[Urlaub · Krank · Notfall]] اختر [[Urlaub]] وحدّد تاريخ البداية والنهاية، ثم اضغط [[Urlaub beantragen]].'],
                     ['15c-krank', 'مرض أو طارئ', 'أبلغ فورًا عبر [[Krank]] أو [[Notfall]]. يصل الإدارة إشعار لتعيد توزيع المواعيد.'],
@@ -185,7 +187,7 @@
                     ['20-neu-anfordern-start', 'طلب صورة جديدة', 'إذا لم تكن الصورة واضحة طلب المكتب صورة جديدة. يظهر الطلب بالأحمر أعلى الصفحة الرئيسية.'],
                     ['20b-neu-anfordern', 'صوّر من جديد', 'افتح الطلب، ثم اضغط [[Foto aufnehmen]] وبعدها [[Neues Foto senden]].']
                 ] },
-                { id: 'monatspruefung', title: 'مراجعة الشهر', badge: 'للمؤقتين', lead: 'في نهاية الشهر تراجع شهرك بنفسك وتؤكده حتى نهاية يوم العمل الثالث بعد الأول من الشهر (مثال: إذا كان الأول يوم ثلاثاء تنتهي المهلة يوم الجمعة الساعة 23:59). من يتأخر يُنقل إلى الشهر التالي.', steps: [
+                { id: 'monatspruefung', title: 'مراجعة الشهر', badge: 'للمؤقتين', group: 'temporaer', lead: 'في نهاية الشهر تراجع شهرك بنفسك وتؤكده حتى نهاية يوم العمل الثالث بعد الأول من الشهر (مثال: إذا كان الأول يوم ثلاثاء تنتهي المهلة يوم الجمعة الساعة 23:59). من يتأخر يُنقل إلى الشهر التالي.', steps: [
                     ['21-monatspruefung-start', 'الرسالة', 'في نهاية الشهر تظهر مراجعة الشهر مع العدّاد أعلى الصفحة الرئيسية. اضغط عليها أو على [[Abrechnung]] في الأسفل.'],
                     ['21b-monatspruefung', 'ثلاث خطوات', '1. هل مُسحت ورقة الإيصالات؟ 2. راجع أيام العمل. 3. أكّد. يُظهر العدّاد الوقت المتبقي حتى المهلة.'],
                     ['21c-meine-tage', 'أيامك', 'تحتها كل أيام الشهر مع المهام. إذا كان كل شيء صحيحًا اضغط في الأعلى [[Alles stimmt – Monat bestätigen]].'],
@@ -229,6 +231,13 @@
 
     let lang = pickLanguage();
 
+    const GROUP_KEY = 'anleitung.group';
+    let group = (() => { try { return ['alle', 'fest', 'temporaer'].includes(localStorage.getItem(GROUP_KEY)) ? localStorage.getItem(GROUP_KEY) : 'alle'; } catch (error) { return 'alle'; } })();
+    function applyGroup() {
+        document.body.dataset.group = group;
+        document.querySelectorAll('.guide-group').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.group === group)));
+        document.querySelectorAll('[data-group]').forEach(node => { if (node.classList.contains('guide-group')) return; node.hidden = group !== 'alle' && node.dataset.group !== 'alle' && node.dataset.group !== group; });
+    }
     function render() {
         const text = GUIDE[lang];
         const root = document.documentElement;
@@ -273,12 +282,28 @@
         main.append(hero);
         if (text.note) main.append(el('p', 'guide-note', text.note));
 
+        // Für wen? Festangestellte und Temporäre sehen nur ihre Abschnitte (R120).
+        const groupBar = el('div', 'guide-groups');
+        groupBar.setAttribute('role', 'group');
+        groupBar.setAttribute('aria-label', text.groups.label);
+        groupBar.append(el('span', 'guide-groups-label', text.groups.label));
+        ['alle', 'fest', 'temporaer'].forEach(key => {
+            const button = el('button', 'guide-group', text.groups[key]);
+            button.type = 'button';
+            button.dataset.group = key;
+            button.setAttribute('aria-pressed', String(key === group));
+            button.addEventListener('click', () => { group = key; try { localStorage.setItem(GROUP_KEY, key); } catch (error) { /* ohne Speicher */ } applyGroup(); });
+            groupBar.append(button);
+        });
+        main.append(groupBar);
+
         // Inhalt
         const nav = el('nav', 'guide-contents');
         nav.setAttribute('aria-label', text.contents);
         const navList = el('ol');
         text.sections.forEach((section, index) => {
             const item = el('li');
+            item.dataset.group = section.group || 'alle';
             const link = el('a');
             link.href = `#${section.id}`;
             link.append(el('b', '', String(index + 1)), document.createTextNode(section.title));
@@ -292,6 +317,7 @@
         text.sections.forEach((section, index) => {
             const box = el('section', 'guide-section');
             box.id = section.id;
+            box.dataset.group = section.group || 'alle';
             const head = el('div', 'guide-section-head');
             const title = el('h2', '', section.title);
             if (section.badge) title.append(el('span', 'guide-badge', section.badge));
@@ -330,6 +356,7 @@
             }
             main.append(box);
         });
+        applyGroup();
 
         // Fuß
         const foot = el('footer', 'guide-foot');

@@ -235,3 +235,11 @@ html[lang="ar"] .guide-step h3 { line-height: 1.55; }
 
 /* Zeichen neben dem Namen: Puls-Linie statt Buchstaben */
 .guide-mark svg { width: 27px; height: 27px; fill: none; stroke: #fff; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+
+/* R120: Für wen? – Festangestellte / Temporär */
+.guide-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 6px; }
+.guide-groups-label { color: var(--muted, #64748b); font-size: .9rem; font-weight: 700; }
+.guide-group { min-height: 38px; padding: 6px 16px; border: 1px solid var(--line, #d7dee8); border-radius: 999px; background: #fff; color: var(--navy, #0f2740); font: inherit; font-weight: 700; cursor: pointer; }
+.guide-group[aria-pressed="true"] { background: var(--navy, #0f2740); border-color: var(--navy, #0f2740); color: #fff; }
+.guide-group:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+@media print { .guide-groups { display: none; } }
