@@ -233,9 +233,9 @@
             // R131: Unterschrift nur auf der Endliste – nicht auf jeder Parkbelege-Vorlage.
         ];
     }
-    // R131: Die Endliste hat genau dasselbe Schema wie bei den temporären Dolmetschern (Arbeitstage und Salary sind hier 0).
+    // R131: Die Endliste sieht aus wie die der temporären Dolmetscher – aber nur mit Parkbelegen (keine Arbeitstage, kein Salary).
     const GROUP = 'Dolmetscher/innen Heidelberg';
-    const endlisteRows = () => rows().map(row => ({ name: row.name, fullName: row.name, workdays: 0, specialCount: 0, specialSum: 0, specialText: '', receiptSum: row.receiptSum, salary: 0, total: row.receiptSum, remark: row.receiptCount ? '' : 'keine Parkbelege',
+    const endlisteRows = () => rows().map(row => ({ name: row.name, fullName: row.name, receiptCount: row.receiptCount, receiptSum: row.receiptSum, remark: row.receiptCount ? '' : 'keine Parkbelege',
         receipts: row.receipts.map(item => ({ date: item.date, place: item.place || '', proof: item.proof || 'Parkbeleg', amount: Number(item.amount) })) }));
     $('hdPrintTemplates').addEventListener('click', () => {
         const active = people.filter(p => p.active !== false);
@@ -253,26 +253,26 @@
         const total = list.reduce((sum, row) => sum + row.receiptSum, 0);
         printSheet([
             el('h1', null, `Endliste · ${GROUP}`),
-            el('p', 'print-meta', `Parkgebühren · ${range.label} · Zeitraum ${range.period} · ${list.length} ${list.length === 1 ? 'Person' : 'Personen'}`),
-            printTable(['Nr.', 'Name of Employee', 'Arbeitstage', 'Sondertage', 'Parkgebühr', 'Salary', 'Total Amount', 'Bemerkung'],
-                list.map((row, index) => [index + 1, row.name, 0, '', euro(row.receiptSum), euro(0), euro(row.total), row.remark]),
-                ['', 'Summe', 0, '', euro(total), euro(0), euro(total), '']),
+            el('p', 'print-meta', `Nur Parkgebühren · ${range.label} · Zeitraum ${range.period} · ${list.length} ${list.length === 1 ? 'Person' : 'Personen'}`),
+            printTable(['Nr.', 'Name of Employee', 'Belege', 'Parkgebühr', 'Total Amount', 'Bemerkung'],
+                list.map((row, index) => [index + 1, row.name, row.receiptCount, euro(row.receiptSum), euro(row.receiptSum), row.remark]),
+                ['', 'Summe', list.reduce((sum, row) => sum + row.receiptCount, 0), euro(total), euro(total), '']),
             signatureBlock()
         ]);
     });
     $('hdExcel').addEventListener('click', async event => {
         const button = event.currentTarget;
-        if (typeof XlsxEndliste === 'undefined' || !XlsxEndliste.build) { showToast('Die Excel-Funktion konnte nicht geladen werden. Seite neu laden.', 'error'); return; }
+        if (typeof XlsxEndliste === 'undefined' || !XlsxEndliste.buildParking) { showToast('Die Excel-Funktion konnte nicht geladen werden. Seite neu laden.', 'error'); return; }
         const range = Abrechnung.monthRange(month);
-        const data = { month, label: range.label, period: range.period, rate: 0, checkDate, bearbeiter: profile?.full_name || '', station: STATION, group: GROUP, rows: endlisteRows() };
+        const data = { month, label: range.label, period: range.period, checkDate, bearbeiter: profile?.full_name || '', station: STATION, group: GROUP, rows: endlisteRows() };
         button.disabled = true;
         try {
-            const blob = await XlsxEndliste.build(data);
+            const blob = await XlsxEndliste.buildParking(data);
             const url = URL.createObjectURL(blob);
             const link = el('a'); link.href = url; link.download = XlsxEndliste.fileName(range.label, 'Heidelberg'); link.rel = 'noopener';
             document.body.append(link); link.click(); link.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-            showToast('Excel heruntergeladen – Endliste und Parkbelege-Vorlagen.', 'success');
+            showToast('Excel heruntergeladen – Endliste (nur Parkgebühren) und Parkbelege-Vorlagen.', 'success');
         } catch (error) { showToast(error.message || 'Die Excel-Datei konnte nicht erstellt werden.', 'error'); }
         finally { button.disabled = false; }
     });
