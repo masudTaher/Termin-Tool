@@ -1,13 +1,15 @@
 // R127: Belegblatt gründlich lesen – gemeinsam für Portal (portalSheets.js) und Büro (officeSheets.js).
 // Ein ganzes DIN-A4-Blatt mit vielen kleinen Parkscheinen ist für die KI im Ganzen zu klein (die Bild-KI arbeitet mit etwa
-// 1,2 Megapixel). Deshalb: 1) das ganze Blatt einmal (Kopfzeile mit Name/Monat, grobe Lage aller Belege) und 2) das Blatt in
-// Kacheln (2 Spalten × 3 Zeilen, mit Überlappung) jeweils in voller Schärfe. Die Ergebnisse werden zusammengeführt: Belege, die in
-// zwei Kacheln (oder im Ganzen und in einer Kachel) gefunden wurden, zählen nur einmal (gleiche Lage oder gleicher Betrag + Datum).
+// 1,2 Megapixel). Deshalb wird ein großes Foto in Kacheln (2 × 2, mit Überlappung) jeweils in voller Schärfe gelesen; die Kopfzeile
+// (Name, Monat) steht in den oberen Kacheln. Die Ergebnisse werden zusammengeführt: Belege, die in zwei Kacheln gefunden wurden,
+// zählen nur einmal (gleiche Lage oder gleicher Betrag + Datum). Kleine Fotos gehen als ein Bild (ein Aufruf).
 // Dazu PDF-Dateien: jede Seite wird zu einem Blatt-Bild (pdf.js liegt beim Programm unter vendor/pdfjs).
 (function () {
     const MAX_SIDE = 1568;            // mehr Pixel bringen der Bild-KI nichts
-    const TILE_COLS = 2, TILE_ROWS = 3, OVERLAP = 0.14;
-    const PARALLEL = 3;
+    // Sparmodus (R128): 2 × 2 Kacheln statt „ganz + 6 Kacheln“ – 4 Aufrufe je Blatt; die Kopfzeile (Name, Monat) liest die KI in
+    // den oberen Kacheln. Kleine Fotos (unter 2200 px) gehen weiter als ein einziges Bild.
+    const TILE_COLS = 2, TILE_ROWS = 2, OVERLAP = 0.12, TILE_FROM = 2200;
+    const PARALLEL = 4;
 
     const loadImage = url => new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('Das Foto konnte nicht geöffnet werden. HEIC-Fotos vom iPhone bitte als JPEG senden (Einstellungen → Kamera → Formate → „Maximale Kompatibilität“) oder das Blatt als PDF hochladen.')); img.src = url; });
     const toDataUrl = (image, sx, sy, sw, sh) => {
@@ -40,16 +42,16 @@
         const image = await loadImage(page.url);
         const W = image.naturalWidth, H = image.naturalHeight;
         const whole = { sx: 0, sy: 0, sw: W, sh: H, kind: 'ganz' };
-        const parts = [whole];
-        // Kacheln nur, wenn das Blatt groß genug ist, dass sie mehr Schärfe bringen
-        if (options.tiles !== false && Math.max(W, H) > MAX_SIDE * 1.15) {
+        const parts = [];
+        // Kacheln nur, wenn das Blatt groß genug ist, dass sie mehr Schärfe bringen – sonst das ganze Blatt als ein Bild
+        if (options.tiles !== false && Math.max(W, H) > TILE_FROM) {
             const tw = W / TILE_COLS, th = H / TILE_ROWS;
             for (let row = 0; row < TILE_ROWS; row += 1) for (let col = 0; col < TILE_COLS; col += 1) {
                 const sx = Math.max(0, Math.round(col * tw - tw * OVERLAP)), sy = Math.max(0, Math.round(row * th - th * OVERLAP));
                 const ex = Math.min(W, Math.round((col + 1) * tw + tw * OVERLAP)), ey = Math.min(H, Math.round((row + 1) * th + th * OVERLAP));
                 parts.push({ sx, sy, sw: ex - sx, sh: ey - sy, kind: 'kachel' });
             }
-        }
+        } else parts.push(whole);
         const answers = await run(parts.map(part => () => call(toDataUrl(image, part.sx, part.sy, part.sw, part.sh))), PARALLEL);
         const first = answers[0] || {};
         if (first.configured === false) return { configured: false, receipts: [], person: '', month: '', calls: parts.length };
@@ -72,7 +74,7 @@
             if (keep !== twin) found[found.indexOf(twin)] = keep;
         }));
         found.sort((a, b) => (a.box && b.box ? (Math.round(a.box.y0 / (H / 12)) - Math.round(b.box.y0 / (H / 12))) || (a.box.x0 - b.box.x0) : 0));
-        return { configured: true, receipts: found, person: first.person || good.map(answer => answer.person).find(Boolean) || '', month: first.month || good.map(answer => answer.month).find(Boolean) || '', calls: parts.length, notes: first.notes || '' };
+        return { configured: true, receipts: found, person: good.map(answer => answer.person).find(Boolean) || '', month: good.map(answer => answer.month).find(Boolean) || '', calls: parts.length, tiled: parts[0].kind === 'kachel', notes: first.notes || '' };
     }
 
     // ---------- PDF → Blatt-Bilder ----------

@@ -124,9 +124,9 @@
         if (!node) return;
         node.dataset.state = page.status;
         const state = node.querySelector('.sheet-page-state');
-        if (page.status === 'läuft') state.textContent = page.pdf ? 'PDF wird in Seiten zerlegt …' : 'Die KI liest das Blatt – ganz und in Kacheln: Name, alle Belege, Datum und Bruttobetrag …';
+        if (page.status === 'läuft') state.textContent = page.pdf ? 'PDF wird in Seiten zerlegt …' : 'Die KI liest das Blatt in Kacheln: Name, alle Belege, Datum und Bruttobetrag …';
         else if (page.status === 'fertig-fehler') state.textContent = page.error;
-        else state.textContent = `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.calls > 1 ? ` · ganzes Blatt + ${page.calls - 1} Kacheln gelesen` : ''}${page.readMonth && page.readMonth !== monthValue() ? ` · Achtung: auf dem Blatt steht ${monthLabel(page.readMonth)}` : ''}${!page.receipts.length ? ' – kein Beleg gefunden: Blatt heller/gerader fotografieren oder Belege von Hand ergänzen' : ''}`;
+        else state.textContent = `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.calls > 1 ? ` · in ${page.calls} Kacheln gelesen` : ''}${page.readMonth && page.readMonth !== monthValue() ? ` · Achtung: auf dem Blatt steht ${monthLabel(page.readMonth)}` : ''}${!page.receipts.length ? ' – kein Beleg gefunden: Blatt heller/gerader fotografieren oder Belege von Hand ergänzen' : ''}`;
         const read = node.querySelector('.office-sheet-read');
         if (read) read.textContent = page.status === 'läuft' ? '' : page.readPerson ? (page.matched ? `Erkannt: „${page.readPerson}“ → ${page.matched.name}` : `Auf dem Blatt steht „${page.readPerson}“ – bitte unten die Person wählen.`) : (page.status.startsWith('fertig') ? 'Kein Name auf dem Blatt erkannt – bitte unten die Person wählen.' : '');
     }

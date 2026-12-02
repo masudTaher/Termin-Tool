@@ -107,7 +107,7 @@
 
     function renderPageStatus(page) {
         const node = dialog?.querySelector(`[data-page="${page.id}"] .sheet-page-state`);
-        if (node) node.textContent = page.status === 'läuft' ? (page.mode === 'ki' ? 'Die KI liest das Blatt – ganz und in Kacheln: alle Belege, Datum und Bruttobetrag …' : `Seite wird gelesen … ${Math.round((page.progress || 0) * 100)} %`) : page.status === 'fehler' ? page.error : `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.mode === 'ki' ? (page.calls > 1 ? ` · mit KI gelesen (ganz + ${page.calls - 1} Kacheln)` : ' · mit KI gelesen') : ''}`;
+        if (node) node.textContent = page.status === 'läuft' ? (page.mode === 'ki' ? 'Die KI liest das Blatt in Kacheln: alle Belege, Datum und Bruttobetrag …' : `Seite wird gelesen … ${Math.round((page.progress || 0) * 100)} %`) : page.status === 'fehler' ? page.error : `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.mode === 'ki' ? (page.calls > 1 ? ` · mit KI gelesen (${page.calls} Kacheln)` : ' · mit KI gelesen') : ''}`;
     }
 
     function render() {
