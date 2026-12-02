@@ -361,7 +361,8 @@ window.PortalDocs = (function () {
             assignmentId: job.id, appointmentId: job.appointment_id || null, date: job.date, time: String(job.time || '').slice(0, 5),
             patientNr: String(facts['Aktennummer'] || '').trim(), patientName: String(facts['Hauptpatient/in'] || facts['Patient/in'] || '').trim(),
             patientBirth: String(facts['Geburtsdatum'] || '').trim(),
-            doctor: String(doctor || '').trim(), title: job.title || ''
+            doctor: String(doctor || '').trim(), title: job.title || '',
+            place: String(facts['Ort'] || '').trim()
         };
     }
 
@@ -1238,6 +1239,8 @@ window.PortalDocs = (function () {
         source.emergency = em.emergency; source.emergencyFrom = em.from; source.emergencyTo = em.to;
         const button = $('reportSubmit');
         button.disabled = true;
+        const nextDateValue = $('reportNextDate').value;
+        const nextTimeValue = $('reportNextTime').value;
         try {
             const fields = { body, note: nextText(), patient_nr: source.patientNr, patient_name: source.patientName, patient_birth: source.patientBirth || '', doctor: source.doctor, date: source.date, companion_name: companion };
             // Ohne Update 55 kennt die Datenbank die Spalte noch nicht: dann steht die Begleitperson als erste Zeile im Bericht.
@@ -1261,9 +1264,9 @@ window.PortalDocs = (function () {
             }
             const insertRow = { ...fields, ...emergencyFields, kind: REPORT_KIND, pages: 0, assignment_id: source.assignmentId || null, appointment_id: source.appointmentId || null,
                 uploader_id: profile.id, uploader_name: profile.full_name || profile.email || '', ...ARCHIVED };
-            let result = reportExisting ? changed : await client.from('tt_documents').insert(insertRow);
-            if (!reportExisting && result.error && missingEmergency(result.error)) result = await client.from('tt_documents').insert(withoutEmergency(insertRow));
-            if (!reportExisting && result.error && missingColumn(result.error)) result = await client.from('tt_documents').insert(withoutColumn(withoutEmergency(insertRow)));
+            let result = reportExisting ? changed : await client.from('tt_documents').insert(insertRow).select('id');
+            if (!reportExisting && result.error && missingEmergency(result.error)) result = await client.from('tt_documents').insert(withoutEmergency(insertRow)).select('id');
+            if (!reportExisting && result.error && missingColumn(result.error)) result = await client.from('tt_documents').insert(withoutColumn(withoutEmergency(insertRow))).select('id');
             if (result.error) throw result.error;
             // Notfall: der Einsatz zählt komplett – Festangestellte als Überstunden, Temporäre als gemeldeter Arbeitstag. Das Büro bestätigt wie gewohnt.
             if (source.emergency && (!reportExisting || !reportExisting.emergency)) {
@@ -1281,8 +1284,16 @@ window.PortalDocs = (function () {
             try { localStorage.removeItem(draftKey()); } catch (error) { /* kein Entwurf gespeichert */ }
             const updated = Boolean(reportExisting);
             await load();
-            await core.showSuccess(updated ? 'Bericht aktualisiert' : 'Bericht gesendet', [companion ? `Begleitperson ${companion}` : source.patientName, dayText(source.date)].filter(Boolean).join(' · '));
-            toast('Bericht gesendet und in der Patientenakte abgelegt. Danke!', 'success');
+            // R129: Folgetermin aus dem Bericht → automatisch als „Neuer Termin“ gemeldet (das Büro trägt ihn ein); der Dolmetscher
+            // sieht die Bestätigung sofort und den Termin unter „Neue Termine“ → „Meine gemeldeten Termine“.
+            let followup = null;
+            if (window.PortalAppointments?.fromReport && (nextDateValue || updated)) {
+                const reportId = reportExisting?.id || (Array.isArray(result.data) ? result.data[0]?.id : result.data?.id) || documents.find(item => item.kind === REPORT_KIND && item.date === source.date && String(item.patient_nr || '').trim() === source.patientNr && item.uploader_id === profile.id)?.id || null;
+                followup = await window.PortalAppointments.fromReport({ reportId, patientNr: source.patientNr, patientName: companion || source.patientName, date: nextDateValue, time: nextTimeValue, doctor: source.doctor, place: source.place || '', city: '' }).catch(error => ({ state: 'fehler', message: error?.message || 'Fehler' }));
+            }
+            const followupText = followup && followup.state !== 'nichts' ? (followup.state === 'fehler' ? `Folgetermin konnte nicht eingetragen werden: ${followup.message}` : followup.message) : '';
+            await core.showSuccess(updated ? 'Bericht aktualisiert' : 'Bericht gesendet', [[companion ? `Begleitperson ${companion}` : source.patientName, dayText(source.date)].filter(Boolean).join(' · '), followupText].filter(Boolean).join('\n'));
+            toast(followupText ? `Bericht gesendet. ${followupText}` : 'Bericht gesendet und in der Patientenakte abgelegt. Danke!', followup?.state === 'fehler' ? 'error' : 'success');
             core.goTo('docs');
         } catch (error) {
             toast(`Nicht gesendet: ${TerminCloud.germanError(error)}`, 'error', '#reportSubmit');

@@ -3792,3 +3792,6 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .print-sheet-head b { font-size: 15pt; }
 .print-sheet-space { height: 215mm; border: 1px dashed #999; border-radius: 6px; }
 .print-sheet-note { margin: 6px 0 0; font-size: 9.5pt; color: #444; }
+/* R129: Erfolgsmeldung mit zweiter Zeile (Folgetermin aus dem Bericht) */
+#successText { white-space: pre-line; }
+.appt-entry-note { color: var(--accent, #0a84d6); font-weight: 700; }

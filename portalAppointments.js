@@ -47,6 +47,7 @@ window.PortalAppointments = (function () {
         text.append(el('strong', '', [item.patient_nr ? `Patient ${item.patient_nr}` : '', item.patient_name].filter(Boolean).join(' · ') || 'Patient'),
             el('small', '', [dayText(item.date), item.time ? `${String(item.time).slice(0, 5)} Uhr` : '', item.place, item.city].filter(Boolean).join(' · ')),
             el('small', '', [PAYER[item.payer] || '', item.file_path ? 'mit Terminzettel' : 'ohne Terminzettel'].filter(Boolean).join(' · ')));
+        if (item.report_id) text.append(el('small', 'appt-entry-note', 'Folgetermin aus deinem Bericht'));
         if (item.status === 'neu' && item.correction) text.append(el('small', 'appt-entry-note', 'Korrektur gesendet – das Büro trägt sie noch ein.'));
         const side = el('span', 'vehicle-entry-actions');
         const entered = item.status === 'eingetragen';
@@ -571,5 +572,54 @@ window.PortalAppointments = (function () {
     $('apptStart').addEventListener('click', () => open(null));
     $('homeNewAppt')?.addEventListener('click', () => open(null));
 
-    return { load, open: () => load(), start: () => open(null) };
+    // R129: Folgetermin aus dem Dolmetscherbericht – automatisch als „Neuer Termin“ melden.
+    // info = { reportId, patientNr, patientName, date, time, doctor, place, city }; ohne date wird ein noch „neuer“ Eintrag zu diesem Bericht entfernt.
+    // Rückgabe: { state: 'neu' | 'geändert' | 'korrektur' | 'unverändert' | 'entfernt' | 'nichts' | 'fehler', message }
+    async function fromReport(info) {
+        const profile = core.profile();
+        if (!profile) return { state: 'fehler', message: 'nicht angemeldet' };
+        const missing = error => /does not exist|schema cache|could not find/i.test(error?.message || '');
+        const description = 'Folgetermin (aus dem Dolmetscherbericht)';
+        let existing = null;
+        if (info.reportId) {
+            const byReport = await client.from('tt_new_appointments').select('*').eq('report_id', info.reportId).order('created_at', { ascending: false }).limit(1);
+            if (!byReport.error) existing = (byReport.data || [])[0] || null;
+            else if (!/report_id/i.test(byReport.error.message || '') && !missing(byReport.error)) return { state: 'fehler', message: TerminCloud.germanError(byReport.error) };
+        }
+        if (!existing && info.patientNr) {
+            // Ohne Update 74: denselben Folgetermin an Patient + Beschreibung erkennen
+            const byPatient = await client.from('tt_new_appointments').select('*').eq('reporter_id', profile.id).eq('patient_nr', info.patientNr).eq('description', description).order('created_at', { ascending: false }).limit(1);
+            if (!byPatient.error) existing = (byPatient.data || [])[0] || null;
+        }
+        if (!info.date) {
+            if (existing && existing.status === 'neu' && !existing.correction) { await client.from('tt_new_appointments').delete().eq('id', existing.id); await load(); return { state: 'entfernt', message: 'Der frühere Folgetermin wurde zurückgenommen.' }; }
+            return { state: 'nichts', message: '' };
+        }
+        const fields = { patient_nr: info.patientNr || '', patient_name: info.patientName || '', date: info.date, time: info.time || null, place: info.place || '', city: info.city || '', doctor: info.doctor || '', description, payer: 'unbekannt', file_path: null, no_slip: true };
+        const same = existing && existing.date === fields.date && String(existing.time || '').slice(0, 5) === String(fields.time || '').slice(0, 5);
+        let id = existing?.id || null;
+        let state = 'neu';
+        if (existing && same) state = 'unverändert';
+        else if (existing && (existing.status === 'eingetragen' || existing.correction)) {
+            const result = await client.rpc('tt_appointment_correct', { p_id: existing.id, p_fields: { ...fields, file_path: existing.file_path || null, no_slip: !existing.file_path }, p_note: 'Folgetermin im Bericht geändert' });
+            if (result.error) return { state: 'fehler', message: TerminCloud.germanError(result.error) };
+            state = 'korrektur';
+        } else if (existing) {
+            const result = await client.from('tt_new_appointments').update({ date: fields.date, time: fields.time, doctor: fields.doctor || existing.doctor, place: fields.place || existing.place }).eq('id', existing.id);
+            if (result.error) return { state: 'fehler', message: TerminCloud.germanError(result.error) };
+            state = 'geändert';
+        } else {
+            const row = { ...fields, reporter_id: profile.id, reporter_name: profile.full_name || profile.email || '', status: 'neu', report_id: info.reportId || null };
+            let result = await client.from('tt_new_appointments').insert(row).select('id').single();
+            if (result.error && /report_id/i.test(result.error.message || '')) { delete row.report_id; result = await client.from('tt_new_appointments').insert(row).select('id').single(); }
+            if (result.error) return { state: 'fehler', message: missing(result.error) ? 'Neue Termine sind in der Datenbank noch nicht eingerichtet (Update 18).' : TerminCloud.germanError(result.error) };
+            id = result.data?.id || null;
+        }
+        if (id && state !== 'unverändert') TerminCloud.callFunction?.({ action: 'appointment', appointmentId: id, changed: state !== 'neu' })?.catch?.(() => null);
+        await load();
+        const when = `${dayText(info.date)}${info.time ? `, ${String(info.time).slice(0, 5)} Uhr` : ''}`;
+        return { state, id, message: state === 'neu' ? `Folgetermin eingetragen: ${when}. Das Büro sieht ihn unter „Neue Termine“.` : state === 'geändert' ? `Folgetermin geändert: ${when}.` : state === 'korrektur' ? `Folgetermin-Korrektur ans Büro gesendet: ${when}.` : `Folgetermin ist schon eingetragen: ${when}.` };
+    }
+
+    return { load, open: () => load(), start: () => open(null), fromReport };
 })();
