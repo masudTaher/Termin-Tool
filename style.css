@@ -3757,3 +3757,9 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .vehicle-file [data-file-panel="einstellungen"] { max-width: 760px; }
 .vehicle-file.file-page .fleet-log-heading { flex-wrap: wrap; }
 .vehicle-file.file-page .file-tabs { flex-wrap: nowrap; }
+
+/* R123: Rückgabe in eine Werkstatt */
+.return-workshop-label { display: block; margin-top: 18px; }
+.choice-list-workshop .choice-button { border-style: dashed; }
+.choice-list-workshop .choice-button.is-picked { border-style: solid; }
+.choice-icon { display: inline-flex; margin-inline-start: auto; color: var(--muted); }

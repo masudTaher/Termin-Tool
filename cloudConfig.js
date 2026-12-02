@@ -10,6 +10,8 @@ window.TERMIN_CLOUD_CONFIG = {
     portalUrl: 'https://masudtaher.github.io/Termin-Tool/portal.html',
     // Auswahllisten im Portal – hier lassen sich Begriffe ändern oder ergänzen.
     parkingOptions: ['Links', 'Links/Rechts', 'Links/Rechts weit', 'Rechts', 'Büro'],
+    // R123: Werkstätten, bei denen ein Fahrer das Auto abgeben kann (Rückgabe → „Bei ATU / Werkstatt“)
+    workshopOptions: ['ATU', 'Mercedes Bad Godesberg', 'Mercedes Bonn Innenstadt'],
     // Schadensarten für die Schadenmeldung (kurz halten – „Sonstiges“ fängt den Rest auf).
     damageKinds: ['Kratzer', 'Schramme', 'Delle', 'Steinschlag', 'Unfall mit Bericht', 'Unfall ohne Bericht', 'Schiebetür defekt', 'Felge / Reifen', 'Sonstiges'],
     // Unterlagen, die Dolmetscher nach einem Termin fotografieren und als PDF schicken.

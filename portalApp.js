@@ -2985,7 +2985,7 @@ if (!window.TerminContact) {
     });
 
     // ---------- Rückgabe: 1 Kilometer · 2 Tank · 3 Parkort · 4 Sauberkeit · 5 Prüfen ----------
-    const back = { mileage: null, fuel: null, parking: '', inside: null, outside: null };
+    const back = { mileage: null, fuel: null, parking: '', inside: null, outside: null, workshop: '' };
     const returnWizard = makeWizard('return', 5, () => goTo('vehicle'));
 
     function choiceButtons(container, entries, onPick) {
@@ -3004,7 +3004,7 @@ if (!window.TerminContact) {
     }
 
     function startReturn() {
-        Object.assign(back, { mileage: null, fuel: null, parking: '', inside: null, outside: null });
+        Object.assign(back, { mileage: null, fuel: null, parking: '', inside: null, outside: null, workshop: '' });
         const myVehicle = myHandover ? vehicleById(myHandover.vehicle_id) : null;
         $('returnMileageForm').reset();
         $('returnMileageError').hidden = true;
@@ -3014,7 +3014,11 @@ if (!window.TerminContact) {
             gauge.style.setProperty('--level', `${index * 25}%`);
             return [index, text, gauge];
         }), value => { back.fuel = value; returnWizard.show(3); });
-        choiceButtons($('returnParking'), (config.parkingOptions || []).map(option => [option, option]), value => { back.parking = value; returnWizard.show(4); });
+        choiceButtons($('returnParking'), (config.parkingOptions || []).map(option => [option, option]), value => { back.parking = value; back.workshop = ''; returnWizard.show(4); });
+        // R123: in einer Werkstatt abgegeben (ATU, Mercedes …) – das Auto gilt dann als „Bei ATU / Werkstatt“.
+        const workshops = config.workshopOptions || ['ATU', 'Mercedes Bad Godesberg', 'Mercedes Bonn Innenstadt'];
+        const workshopBox = $('returnWorkshop');
+        if (workshopBox) choiceButtons(workshopBox, workshops.map(option => [option, option, svgSpan('choice-icon', '<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.1-2.1z"/></svg>')]), value => { back.workshop = value; back.parking = `Werkstatt: ${value}`; returnWizard.show(4); });
         document.querySelectorAll('[data-clean] .choice-button').forEach(button => button.classList.remove('is-picked'));
         $('returnCleanNext').disabled = true;
         returnWizard.show(1);
@@ -3045,7 +3049,7 @@ if (!window.TerminContact) {
             ['Fahrzeug', myVehicle ? vehicleLabel(myVehicle) : 'Fahrzeug'],
             ['Kilometer', `${formatKm(back.mileage)}${driven != null && driven >= 0 ? ` (${driven.toLocaleString('de-DE')} km gefahren)` : ''}`],
             ['Tank', FUEL[back.fuel]],
-            ['Parkort', back.parking],
+            [back.workshop ? 'Abgegeben bei' : 'Parkort', back.workshop || back.parking],
             ['Innen', cleanText(back.inside)],
             ['Außen', cleanText(back.outside)]
         ]);
@@ -3057,8 +3061,9 @@ if (!window.TerminContact) {
         button.disabled = true;
         try {
             const args = { p_mileage: back.mileage, p_fuel: back.fuel, p_parking: back.parking, p_clean_inside: back.inside, p_clean_outside: back.outside };
-            // Genau die gezeigte Übernahme zurückgeben (Update 48) – ohne das Update kennt die Datenbank p_handover noch nicht.
-            let { error } = await client.rpc('tt_return_vehicle', { ...args, p_handover: myHandover?.id || null });
+            // Genau die gezeigte Übernahme zurückgeben (Update 48); Werkstatt (Update 72) – ohne die Updates kennt die Datenbank die Felder noch nicht.
+            let { error } = await client.rpc('tt_return_vehicle', { ...args, p_handover: myHandover?.id || null, ...(back.workshop ? { p_workshop: back.workshop } : {}) });
+            if (error && back.workshop && /could not find the function|p_workshop/i.test(error.message || '')) ({ error } = await client.rpc('tt_return_vehicle', { ...args, p_handover: myHandover?.id || null }));
             if (error && /could not find the function|p_handover/i.test(error.message || '')) ({ error } = await client.rpc('tt_return_vehicle', args));
             if (error) {
                 const message = TerminCloud.germanError(error);
@@ -3071,7 +3076,7 @@ if (!window.TerminContact) {
             const taken = myHandover;
             TerminCloud.callFunction?.({ action: 'vehicle', kind: 'return' })?.catch?.(() => null);
             await loadFleet();
-            await showSuccess(`${plate || 'Fahrzeug'} zurückgegeben`, 'Danke!');
+            await showSuccess(`${plate || 'Fahrzeug'} ${back.workshop ? `bei ${back.workshop} abgegeben` : 'zurückgegeben'}`, back.workshop ? 'Das Büro sieht das Auto jetzt als „Bei ATU / Werkstatt“. Danke!' : 'Danke!');
             goTo('vehicle');
             // Festangestellte: Nach der Rückgabe gleich die Überstunden eintragen (vor 9 Uhr angefangen / nach 16 Uhr fertig / Wochenende).
             if (isFest()) await askOvertimeAfterReturn(taken);
