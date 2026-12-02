@@ -4547,7 +4547,7 @@ if (!window.TerminContact) {
 
     // Schnittstelle für portalDocs.js (Unterlagen und Bericht über den Tag).
     window.PortalCore = {
-        client, config, toast, showSuccess, goTo, el, emptyItem, makeWizard, choiceButtons, parseJobMessage, isoDate, svgSpan, askYesNo, homeJobText,
+        client, config, toast, showSuccess, askChoice, goTo, el, emptyItem, makeWizard, choiceButtons, parseJobMessage, isoDate, svgSpan, askYesNo, homeJobText,
         // Für „An die Pforte melden“ (portalGate.js): das übernommene Fahrzeug und die Aufträge dieser Ausfahrt –
         // alle von heute, die noch anstehen (und die, die erst nach der Abfahrt fertig wurden).
         myVehicle: () => myHandover ? vehicleById(myHandover.vehicle_id) || null : null,

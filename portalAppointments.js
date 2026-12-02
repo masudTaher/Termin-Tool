@@ -621,5 +621,12 @@ window.PortalAppointments = (function () {
         return { state, id, message: state === 'neu' ? `Folgetermin eingetragen: ${when}. Das Büro sieht ihn unter „Neue Termine“.` : state === 'geändert' ? `Folgetermin geändert: ${when}.` : state === 'korrektur' ? `Folgetermin-Korrektur ans Büro gesendet: ${when}.` : `Folgetermin ist schon eingetragen: ${when}.` };
     }
 
-    return { load, open: () => load(), start: () => open(null), fromReport };
+    // R129b: Nach dem Bericht gleich den Terminzettel zum Folgetermin scannen – ohne den Termin noch einmal von vorn einzugeben.
+    async function slipFor(id) {
+        await load();
+        const item = mine.find(entry => entry.id === id);
+        if (!item) { core.goTo('appts'); return; }
+        open(item, true);
+    }
+    return { load, open: () => load(), start: () => open(null), fromReport, slipFor };
 })();

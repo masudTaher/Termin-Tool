@@ -1294,6 +1294,11 @@ window.PortalDocs = (function () {
             const followupText = followup && followup.state !== 'nichts' ? (followup.state === 'fehler' ? `Folgetermin konnte nicht eingetragen werden: ${followup.message}` : followup.message) : '';
             await core.showSuccess(updated ? 'Bericht aktualisiert' : 'Bericht gesendet', [[companion ? `Begleitperson ${companion}` : source.patientName, dayText(source.date)].filter(Boolean).join(' · '), followupText].filter(Boolean).join('\n'));
             toast(followupText ? `Bericht gesendet. ${followupText}` : 'Bericht gesendet und in der Patientenakte abgelegt. Danke!', followup?.state === 'fehler' ? 'error' : 'success');
+            // R129b: Gibt es zum Folgetermin einen Terminzettel? Dann gleich scannen – der Termin ist schon angelegt, nichts doppelt eingeben.
+            if (followup?.id && ['neu', 'geändert', 'korrektur'].includes(followup.state) && core.askChoice && window.PortalAppointments?.slipFor) {
+                const choice = await core.askChoice(`Folgetermin ${dayText(nextDateValue)}${nextTimeValue ? `, ${nextTimeValue} Uhr` : ''} ist eingetragen. Hast du dazu einen Terminzettel?`, [['scan', 'Ja – Terminzettel jetzt scannen'], ['later', 'Später nachreichen'], ['none', 'Es gibt keinen Zettel']]);
+                if (choice === 'scan') { await window.PortalAppointments.slipFor(followup.id); return; }
+            }
             core.goTo('docs');
         } catch (error) {
             toast(`Nicht gesendet: ${TerminCloud.germanError(error)}`, 'error', '#reportSubmit');
