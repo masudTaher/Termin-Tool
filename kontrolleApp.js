@@ -74,11 +74,14 @@
     const noReportExpected = assignment => Boolean(window.BerichtRegeln?.noReportExpected(assignment, recordOf(assignment)));
     // R116: Ein Bericht gilt auch dann, wenn er an einem anderen (z. B. neu gesendeten) Auftrag desselben Termins hängt:
     // gleicher Dolmetscher, gleicher Tag und gleiche Aktennummer – oder ohne jede Zuordnung („Termin nicht dabei“) am selben Tag.
+    // R126: Gleicher Tag und gleiche Aktennummer zählt auch, wenn eine Kollegin / ein Kollege den Bericht geschrieben hat
+    // (zwei Dolmetscher beim selben Patienten) – wie in der Dolmetscher-App.
     const sameDay = (doc, assignment) => doc.uploader_id === assignment.interpreter_id && doc.date === assignment.date;
     const samePatient = (doc, assignment) => { const nr = window.BerichtRegeln?.recordNumberOf?.(assignment) || ''; return Boolean(nr) && String(doc.patient_nr || '').trim() === nr; };
     const hasReport = assignment => documents.some(doc => doc.kind === REPORT_KIND && (doc.assignment_id === assignment.id
         || (doc.appointment_id && doc.appointment_id === assignment.appointment_id)
-        || (sameDay(doc, assignment) && (samePatient(doc, assignment) || (!doc.assignment_id && !doc.appointment_id)))));
+        || (doc.date === assignment.date && samePatient(doc, assignment))
+        || (sameDay(doc, assignment) && !doc.assignment_id && !doc.appointment_id)));
     const hasPapers = assignment => documents.some(doc => doc.kind !== REPORT_KIND && (doc.assignment_id === assignment.id
         || (doc.appointment_id && doc.appointment_id === assignment.appointment_id)
         || (!doc.assignment_id && !doc.appointment_id && doc.uploader_id === assignment.interpreter_id && doc.date === assignment.date)));
@@ -92,11 +95,13 @@
         const today = TerminCloud.todayIso();
         const since = shiftIso(today, -rangeDays());
         const sinceIso = new Date(`${since}T00:00:00`).toISOString();
+        // R126: Mehr als 1000 Zeilen kommen seitenweise – sonst fehlen bei 60/90 Tagen Berichte und es gäbe falsche „fehlt“-Einträge.
+        const fetchAll = async build => { const rows = []; for (let from = 0; from < 20000; from += 1000) { const { data, error } = await build().range(from, from + 999); if (error) return { data: null, error }; rows.push(...(data || [])); if ((data || []).length < 1000) break; } return { data: rows, error: null }; };
         const [peopleResult, assignmentResult, dayResult, docResult, followupResult, handoverResult, vehicleResult, settingResult] = await Promise.all([
             client.from('tt_profiles').select('*').order('full_name'),
-            client.from('tt_assignments').select('*').gte('date', since).lte('date', today).order('date', { ascending: false }),
-            client.from('tt_days').select('date, records').gte('date', since),
-            client.from('tt_documents').select('id, kind, assignment_id, appointment_id, date, uploader_id, created_at, patient_nr').or(`date.gte.${since},created_at.gte.${sinceIso}`),
+            fetchAll(() => client.from('tt_assignments').select('*').gte('date', since).lte('date', today).order('date', { ascending: false }).order('id')),
+            fetchAll(() => client.from('tt_days').select('date, records').gte('date', since).order('date')),
+            fetchAll(() => client.from('tt_documents').select('id, kind, assignment_id, appointment_id, date, uploader_id, created_at, patient_nr').or(`date.gte.${since},created_at.gte.${sinceIso}`).order('id')),
             client.from('tt_followups').select('*'),
             client.from('tt_handovers').select('*').is('end_time', null),
             client.from('tt_vehicles').select('id, plate, brand, body'),
@@ -113,6 +118,18 @@
         followups = new Map();
         (followupsReady ? followupResult.data : []).forEach(item => followups.set(key(item.kind, item.ref_id), item));
         handovers = handoverResult.data || [];
+        // R126: Offene Erinnerungen zu älteren Aufträgen (außerhalb des Zeitraums) werden trotzdem geprüft – samt der Berichte dieser Tage.
+        const missingIds = [...followups.values()].filter(item => (item.kind === 'bericht' || item.kind === 'unterlagen') && !isSettled(item) && !assignments.some(entry => entry.id === item.ref_id)).map(item => item.ref_id).slice(0, 300);
+        if (missingIds.length) {
+            const extra = await client.from('tt_assignments').select('*').in('id', missingIds);
+            const extraRows = extra.error ? [] : (extra.data || []);
+            const dates = [...new Set(extraRows.map(item => item.date))].filter(date => date < since);
+            if (dates.length) {
+                const extraDocs = await client.from('tt_documents').select('id, kind, assignment_id, appointment_id, date, uploader_id, created_at, patient_nr').in('date', dates);
+                (extraDocs.error ? [] : (extraDocs.data || [])).forEach(doc => { if (!documents.some(item => item.id === doc.id)) documents.push(doc); });
+            }
+            extraRows.forEach(row => { if (!assignments.some(item => item.id === row.id)) assignments.push({ ...row, _outside: true }); });
+        }
         vehicles = new Map((vehicleResult.data || []).map(vehicle => [vehicle.id, vehicle]));
         workEnd = settingResult.data?.value?.ende || '16:00';
         if (!followupsReady) setStatus('Erinnern und Entschuldigen sind noch nicht eingerichtet – dafür fehlt Update 54 in der Datenbank (supabase/update-54.sql). Die Listen funktionieren trotzdem.', 'info');
@@ -144,7 +161,7 @@
     // ---------- Listen ----------
     function openItems(kind) {
         const due = reportDueDate();
-        return assignments.filter(assignment => assignment.date <= due && attended(assignment) && !noReportExpected(assignment) && (kind === 'bericht' ? !hasReport(assignment) : !hasPapers(assignment)));
+        return assignments.filter(assignment => !assignment._outside && assignment.date <= due && attended(assignment) && !noReportExpected(assignment) && (kind === 'bericht' ? !hasReport(assignment) : !hasPapers(assignment)));
     }
     const overdueVehicles = () => handovers.filter(vehicleOverdue);
 
@@ -156,7 +173,7 @@
         $('ctlCountBerichte').textContent = String(openOnly(berichte, 'bericht').length);
         $('ctlCountUnterlagen').textContent = String(openOnly(unterlagen, 'unterlagen').length);
         $('ctlCountFahrzeuge').textContent = String(openOnly(autos, 'fahrzeug').length);
-        $('ctlCountPersonen').textContent = String(new Set(assignments.map(item => item.interpreter_id)).size);
+        $('ctlCountPersonen').textContent = String(new Set(assignments.filter(item => !item._outside).map(item => item.interpreter_id)).size);
         document.querySelectorAll('[data-ctl-tab]').forEach(button => { const active = button.dataset.ctlTab === tab; button.classList.toggle('is-active', active); button.setAttribute('aria-selected', String(active)); });
         document.querySelectorAll('[data-ctl-panel]').forEach(panel => { panel.hidden = panel.dataset.ctlPanel !== tab; });
         renderGroups('bericht', berichte, $('ctlBerichte'), $('ctlBerichteSummary'));
@@ -284,7 +301,7 @@
             const vehicleIssues = new Set([...autos.filter(item => item.driver_id === id).map(item => item.id), ...mine('fahrzeug').map(item => item.ref_id)]).size;
             const reminders = ['bericht', 'unterlagen', 'fahrzeug'].reduce((sum, kind) => sum + mine(kind).reduce((inner, item) => inner + (item.reminded_count || 0), 0), 0);
             const openNow = openReports.filter(item => !isSettled(followupOf('bericht', item.id))).length + autos.filter(item => item.driver_id === id && !isSettled(followupOf('fahrzeug', item.id))).length;
-            return { id, name: nameOf(id) || assignments.find(item => item.interpreter_id === id)?.interpreter_name || 'Unbekannt', jobs: assignments.filter(item => item.interpreter_id === id && attended(item)).length,
+            return { id, name: nameOf(id) || assignments.find(item => item.interpreter_id === id)?.interpreter_name || 'Unbekannt', jobs: assignments.filter(item => !item._outside && item.interpreter_id === id && attended(item)).length,
                 reports: openReports.length, reportsExcused: openReports.filter(item => followupOf('bericht', item.id)?.status === 'entschuldigt').length, papers: openPapers.length, vehicles: vehicleIssues, reminders, openNow };
         }).sort((a, b) => b.openNow - a.openNow || (b.reports + b.vehicles) - (a.reports + a.vehicles) || a.name.localeCompare(b.name, 'de'));
         $('ctlPersonenSummary').textContent = `${rows.length} ${rows.length === 1 ? 'Dolmetscher' : 'Dolmetscher'} mit Terminen in den letzten ${rangeDays()} Tagen`;
