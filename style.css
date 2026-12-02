@@ -3645,7 +3645,8 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .sheet-receipt-thumb { display: grid; width: 64px; height: 64px; place-items: center; overflow: hidden; border-radius: 8px; background: #e9eef4; color: var(--muted); font-weight: 800; }
 .sheet-receipt-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .sheet-receipt-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sheet-receipt-fields .sheet-field:last-child { grid-column: 1 / -1; }
+.sheet-receipt-fields .sheet-field:nth-child(3) { grid-column: 1 / -1; }
+.sheet-field select { width: 100%; min-height: 42px; }
 .sheet-field { display: grid; gap: 3px; font-size: .82rem; color: var(--muted); font-weight: 700; }
 .sheet-field input { width: 100%; min-height: 42px; }
 .sheet-add { justify-self: start; min-height: 40px; font-size: .9rem; }

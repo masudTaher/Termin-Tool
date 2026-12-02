@@ -29,6 +29,20 @@
         return blob;
     }
 
+    // Das Blatt verkleinert (längste Seite 1800 px, JPEG) an die Server-Funktion schicken; Antwort: { configured, receipts, total } oder { error }.
+    async function readWithAi(page) {
+        if (typeof TerminCloud === 'undefined' || !TerminCloud.callFunction) return null;
+        const image = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = reject; img.src = page.url; });
+        const scale = Math.min(1, 1800 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(image.naturalWidth * scale); canvas.height = Math.round(image.naturalHeight * scale);
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        const answer = await TerminCloud.callFunction({ action: 'receiptSheet', image: dataUrl });
+        if (!answer.ok) return { configured: true, error: answer.reason || 'keine Antwort' };
+        return answer.data;
+    }
+
     async function addPage(file, ready = null) {
         const { toast } = core();
         const page = { id: uid(), blob: null, width: 0, height: 0, file, url: '', receipts: [], status: 'läuft', progress: 0 };
@@ -45,14 +59,29 @@
             }
             page.url = URL.createObjectURL(page.blob);
             render();
-            if (typeof ReceiptReader === 'undefined' || !ReceiptReader.readSheet) throw new Error('Die Texterkennung ist nicht verfügbar.');
-            const result = await ReceiptReader.readSheet(page.blob, progress => { page.progress = progress; renderPageStatus(page); });
-            // Das Blatt kann beim Zuschneiden kleiner geworden sein als das Foto der Texterkennung – Kästen passen zum gelesenen Bild.
-            page.width = result.width || page.width; page.height = result.height || page.height;
+            // R122: Zuerst liest die KI das ganze Blatt (jeder Beleg mit Datum, Bruttobetrag, Ort, Art und Lage).
+            // Ohne KI (kein Schlüssel, kein Netz) liest die App selbst mit Tesseract.
+            let result = null;
+            page.progress = 0.1; page.mode = 'ki'; renderPageStatus(page);
+            const ai = await readWithAi(page).catch(() => null);
+            if (ai && ai.configured && !ai.error) {
+                page.mode = 'ki';
+                result = { width: page.width, height: page.height, receipts: ai.receipts.map(item => ({
+                    date: item.date || '', amount: item.amount || 0, place: item.place || '', kind: item.kind || 'Parken', note: '',
+                    box: item.box ? { x0: Math.round(item.box[0] * page.width), y0: Math.round(item.box[1] * page.height), x1: Math.round(item.box[2] * page.width), y1: Math.round(item.box[3] * page.height) } : null
+                })) };
+            } else {
+                page.mode = 'text';
+                if (ai?.error) toast(`KI nicht erreichbar (${ai.error}) – die App liest das Blatt selbst.`, 'info');
+                if (typeof ReceiptReader === 'undefined' || !ReceiptReader.readSheet) throw new Error('Die Texterkennung ist nicht verfügbar.');
+                result = await ReceiptReader.readSheet(page.blob, progress => { page.progress = progress; renderPageStatus(page); });
+                // Das Blatt kann beim Zuschneiden kleiner geworden sein als das Foto der Texterkennung – Kästen passen zum gelesenen Bild.
+                page.width = result.width || page.width; page.height = result.height || page.height;
+            }
             page.receipts = [];
             for (const [index, found] of result.receipts.entries()) {
-                const thumb = await crop(page, found.box).catch(() => null);
-                page.receipts.push({ id: uid(), pos: index + 1, date: found.date || '', amount: found.amount ? found.amount.toFixed(2) : '', place: found.place || '', note: found.note || '', kind: found.kind === 'Tanken' ? 'Tanken' : 'Parken', box: found.box, thumb, thumbUrl: thumb ? URL.createObjectURL(thumb) : '' });
+                const thumb = found.box ? await crop(page, found.box).catch(() => null) : null;
+                page.receipts.push({ id: uid(), pos: index + 1, date: found.date || '', amount: found.amount ? Number(found.amount).toFixed(2) : '', place: found.place || '', note: found.note || '', kind: found.kind === 'Tanken' ? 'Tanken' : found.kind === 'Sonstiges' ? 'Sonstiges' : 'Parken', box: found.box, thumb, thumbUrl: thumb ? URL.createObjectURL(thumb) : '' });
             }
             page.status = 'fertig';
             if (!page.receipts.length) toast('Auf dieser Seite wurde kein Beleg erkannt. Du kannst Belege von Hand ergänzen – oder die Seite heller und gerade neu scannen.', 'info');
@@ -75,7 +104,7 @@
 
     function renderPageStatus(page) {
         const node = dialog?.querySelector(`[data-page="${page.id}"] .sheet-page-state`);
-        if (node) node.textContent = page.status === 'läuft' ? `Blatt wird gelesen … ${Math.round((page.progress || 0) * 100)} %` : page.status === 'fehler' ? page.error : `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt`;
+        if (node) node.textContent = page.status === 'läuft' ? (page.mode === 'ki' ? 'Die KI liest das Blatt – alle Belege, Datum und Bruttobetrag …' : `Seite wird gelesen … ${Math.round((page.progress || 0) * 100)} %`) : page.status === 'fehler' ? page.error : `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.mode === 'ki' ? ' · mit KI gelesen' : ''}`;
     }
 
     function render() {
@@ -134,6 +163,16 @@
                     return wrap;
                 };
                 fields.append(field('Datum', 'date', 'date', { max: isoToday() }), field('Betrag €', 'amount', 'number', { inputmode: 'decimal', step: '0.01', min: '0.01', placeholder: '0,00' }), field('Ort', 'place', 'text', { maxlength: '120', placeholder: 'Parkhaus, Klinik' }));
+                // Art: Parken oder Tanken (R118/R122 – beides auf einem Blatt)
+                const kindWrap = el('label', 'sheet-field sheet-field-kind');
+                kindWrap.append(el('span', '', 'Art'));
+                const kindSelect = el('select');
+                ['Parken', 'Tanken', 'Sonstiges'].forEach(value => { const option = el('option', '', value); option.value = value; kindSelect.append(option); });
+                kindSelect.value = ['Parken', 'Tanken', 'Sonstiges'].includes(item.kind) ? item.kind : 'Parken';
+                kindSelect.dataset.field = 'kind';
+                kindSelect.addEventListener('change', () => { item.kind = kindSelect.value; });
+                kindWrap.append(kindSelect);
+                fields.append(kindWrap);
                 card.append(head, fields);
                 group.append(card);
             });
