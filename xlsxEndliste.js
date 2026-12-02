@@ -160,7 +160,7 @@ const XlsxEndliste = (() => {
         const own = [...(row.receipts || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
         const rows = [];
         rows.push({ cells: [{ v: 'Abrechnung Parkgebühren', s: S.title }], h: 24 });
-        rows.push({ cells: [{ v: `Temporäre Dolmetscher/innen · Erstattung von Parkgebühren · ${data.label}`, s: S.sub }] });
+        rows.push({ cells: [{ v: `${data.station === 'Heidelberg' ? 'Dolmetscher/innen Heidelberg' : 'Temporäre Dolmetscher/innen'} · Erstattung von Parkgebühren · ${data.label}`, s: S.sub }] });
         rows.push({ cells: [] });
         rows.push({ cells: [null, { v: 'Dolmetscher/in:', s: S.label }, { v: row.fullName || row.name, s: 0 }] });
         rows.push({ cells: [null, { v: 'Zeitraum:', s: S.label }, { v: data.period, s: 0 }] });
@@ -176,11 +176,38 @@ const XlsxEndliste = (() => {
         return sheetXml({ rows, widths, freeze: HEAD });
     }
 
+    // ---------- Nur Parkgebühren (R125, Heidelberg): Liste aller Personen mit Anzahl und Summe – keine Arbeitstage ----------
+    // data = { label, period, checkDate, bearbeiter, station, rows: [{ name, receiptSum, receipts: [...] }] }
+    function parkingSheet(data) {
+        const rows = [];
+        rows.push({ cells: [{ v: `Parkgebühren · Dolmetscher/innen ${data.station || 'Heidelberg'} · ${data.label}`, s: S.title }], h: 24 });
+        rows.push({ cells: [{ v: `Zeitraum ${data.period} · nur Parkbelege · ${data.rows.length} ${data.rows.length === 1 ? 'Person' : 'Personen'}`, s: S.sub }] });
+        rows.push({ cells: [] });
+        const HEAD = 4;
+        rows.push({ cells: ['Nr.', 'Name', 'Belege', 'Parkgebühr', 'Bemerkung'].map(v => ({ v, s: S.head })), h: 28 });
+        data.rows.forEach((row, index) => rows.push({ cells: [{ v: index + 1, s: S.int }, { v: row.fullName || row.name, s: S.text }, { v: (row.receipts || []).length, s: S.int }, { v: Number(row.receiptSum) || 0, s: S.euro }, { v: (row.receipts || []).length ? '' : 'keine Parkbelege', s: S.text }] }));
+        if (!data.rows.length) rows.push({ cells: [{ v: '', s: S.int }, { v: 'Niemand in diesem Monat', s: S.text }, { v: 0, s: S.int }, { v: 0, s: S.euro }, { v: '', s: S.text }] });
+        const first = HEAD + 1; const last = HEAD + Math.max(1, data.rows.length);
+        rows.push({ cells: [{ v: '', s: S.textSum }, { v: 'Summe', s: S.textSum }, { f: `SUM(C${first}:C${last})`, s: S.intSum }, { f: `SUM(D${first}:D${last})`, s: S.euroSum }, { v: '', s: S.textSum }] });
+        rows.push(...signature(data.bearbeiter, data.checkDate));
+        const widths = [5, widthFor(data.rows.map(row => row.fullName || row.name), 22), 10, 14, 20];
+        return sheetXml({ rows, widths, freeze: HEAD });
+    }
+
     // ---------- Arbeitsmappe ----------
     async function build(data) {
         const used = new Set();
         const sheets = [{ name: sheetName('Endliste', used), xml: endlisteSheet(data) }];
         data.rows.filter(row => (row.receipts || []).length).forEach(row => sheets.push({ name: sheetName(`Parkbelege ${row.fullName || row.name}`, used), xml: receiptsSheet(data, row) }));
+        return workbook(sheets, `Endliste ${data.label}`);
+    }
+    async function buildParking(data) {
+        const used = new Set();
+        const sheets = [{ name: sheetName(`Parkgebühren ${data.station || 'Heidelberg'}`, used), xml: parkingSheet(data) }];
+        data.rows.filter(row => (row.receipts || []).length).forEach(row => sheets.push({ name: sheetName(`Parkbelege ${row.fullName || row.name}`, used), xml: receiptsSheet(data, row) }));
+        return workbook(sheets, `Parkgebühren ${data.station || 'Heidelberg'} ${data.label}`);
+    }
+    async function workbook(sheets, title) {
         const entries = new Map();
         entries.set('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
@@ -190,7 +217,7 @@ ${sheets.map((sheet, index) => `<Override PartName="/xl/worksheets/sheet${index 
         entries.set('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`);
         entries.set('docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(`Endliste ${data.label}`)}</dc:title><dc:creator>Termin-Tool</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`);
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(title)}</dc:title><dc:creator>Termin-Tool</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`);
         entries.set('docProps/app.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Termin-Tool</Application></Properties>`);
         entries.set('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -204,6 +231,6 @@ ${sheets.map((sheet, index) => `<Override PartName="/xl/worksheets/sheet${index 
     }
 
     const fileName = label => `Endliste ${label} (Medical Office Bonn).xlsx`;
-    return { build, fileName, euroText, sheetName, widthFor, endlisteSheet, receiptsSheet, sheetXml, STYLES };
+    return { build, buildParking, fileName, euroText, sheetName, widthFor, endlisteSheet, receiptsSheet, parkingSheet, sheetXml, STYLES };
 })();
 if (typeof module !== 'undefined') module.exports = XlsxEndliste;

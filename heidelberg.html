@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="de">
+   <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Abrechnung Heidelberg · Medical Office Bonn</title>
+      <link rel="stylesheet" href="style.css">
+      <script src="i18n.js"></script>
+      <script src="notices.js" defer></script>
+      <script src="appShell.js"></script>
+   </head>
+   <body data-page="heidelberg">
+      <main class="container">
+         <div class="page-heading fleet-heading">
+            <div><p class="page-kicker">ONLINE · BUCHHALTUNG</p><h1>Abrechnung Heidelberg</h1><p>Nur Parkbelege – keine Arbeitstage, keine Überstunden. Die Kollegen in Heidelberg kleben ihre Parkbelege auf die Belegblatt-Vorlage (mit Name und Monat), du lädst die Fotos hoch, die KI liest Name und Belege und ordnet alles zu. Am Ende druckst du je Person die Parkbelege-Vorlage und die Liste.</p></div>
+         </div>
+         <p id="hdStatus" class="workflow-status" role="status" aria-live="polite" hidden></p>
+
+         <div id="hdApp" hidden>
+            <nav class="pay-wizard-wrap" aria-label="Schritte der Abrechnung Heidelberg">
+               <ol class="pay-wizard" id="hdWizard">
+                  <li><button type="button" data-hd-tab="people" class="pay-wiz is-active"><span class="pay-wiz-no">1</span><span class="pay-wiz-text"><strong>Monat &amp; Personen</strong><small>Namen pflegen, Vorlagen drucken</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+                  <li><button type="button" data-hd-tab="sheets" class="pay-wiz"><span class="pay-wiz-no">2</span><span class="pay-wiz-text"><strong>Belegblätter</strong><small>hochladen, KI liest, prüfen</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+                  <li><button type="button" data-hd-tab="lists" class="pay-wiz"><span class="pay-wiz-no">3</span><span class="pay-wiz-text"><strong>Vorlagen &amp; Liste</strong><small>drucken, Excel</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+               </ol>
+               <p id="hdSummary" class="pay-todo-summary" role="status" aria-live="polite">Wird geladen …</p>
+            </nav>
+
+            <!-- Schritt 1: Monat & Personen -->
+            <section class="directory-card pay-panel" data-hd-panel="people" aria-labelledby="hdStepPeople">
+               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 1</p><h2 id="hdStepPeople">Monat wählen, Personen pflegen</h2><p>Die Heidelberger Kollegen haben kein Konto in der App – hier steht einfach ihre Namensliste. Jede Person bekommt eine Belegblatt-Vorlage mit Name und Monat zum Aufkleben der Parkbelege; die KI erkennt den Namen später auf dem Foto.</p></div></div>
+               <div class="payroll-settings">
+                  <div class="fleet-field"><label for="hdMonth">Abrechnungsmonat</label><input id="hdMonth" type="month"></div>
+                  <div class="fleet-field"><label for="hdCheckDate">Prüfdatum <span class="optional-label">Datum für die Unterschrift</span></label><input id="hdCheckDate" type="date"></div>
+               </div>
+               <div class="hd-summary" id="hdTotals"></div>
+               <form class="hd-add" id="hdAddForm">
+                  <div class="fleet-field"><label for="hdAddName">Neue Person (Heidelberg)</label><input id="hdAddName" type="text" maxlength="80" placeholder="Vor- und Nachname" autocomplete="off"></div>
+                  <button type="submit" class="button-secondary" id="hdAddSubmit">Person hinzufügen</button>
+               </form>
+               <ul class="hd-people" id="hdPeople"></ul>
+               <p class="hd-empty" id="hdPeopleEmpty" hidden>Noch keine Person. Trag oben die Namen der Heidelberger Kollegen ein.</p>
+               <div class="pay-check-actions">
+                  <button type="button" class="button-primary" id="hdPrintTemplates">Belegblatt-Vorlagen drucken (alle Personen)</button>
+               </div>
+               <p class="field-hint">Je Person eine Seite mit Name und Monat in der Kopfzeile und Platz zum Aufkleben. Die Kollegen kleben die Parkbelege des Monats darauf, fotografieren oder schicken das Blatt – du lädst es in Schritt 2 hoch.</p>
+            </section>
+
+            <!-- Schritt 2: Belegblätter -->
+            <section class="directory-card pay-panel" data-hd-panel="sheets" hidden aria-labelledby="hdStepSheets">
+               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 2</p><h2 id="hdStepSheets">Belegblätter hochladen</h2><p>Fotos oder Scans der Belegblätter wählen – gern alle auf einmal. Die KI liest je Blatt den Namen aus der Kopfzeile und alle Parkbelege mit Datum und Bruttobetrag und ordnet das Blatt der Person zu. Du prüfst und speicherst.</p></div></div>
+               <div class="pay-office-upload">
+                  <button type="button" class="button-primary" id="hdUpload">Belegblätter hochladen (Fotos)</button>
+                  <p class="field-hint">Mehrere Blätter auf einmal sind möglich – jedes Blatt wird seiner Person zugeordnet. Ist kein Name lesbar, wählst du die Person selbst.</p>
+               </div>
+               <h3 class="pay-sub-title">Hochgeladene Blätter</h3>
+               <ul class="hd-sheets" id="hdSheets"></ul>
+               <p class="hd-empty" id="hdSheetsEmpty" hidden>In diesem Monat ist noch kein Belegblatt hochgeladen.</p>
+               <h3 class="pay-sub-title">Alle Parkbelege des Monats</h3>
+               <div class="fleet-table-wrap"><table class="fleet-table"><thead><tr><th>Name</th><th>Datum</th><th>Ort</th><th>Betrag</th><th>Foto</th><th>Aktion</th></tr></thead><tbody id="hdReceiptBody"></tbody></table></div>
+            </section>
+
+            <!-- Schritt 3: Vorlagen & Liste -->
+            <section class="directory-card pay-panel" data-hd-panel="lists" hidden aria-labelledby="hdStepLists">
+               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 3</p><h2 id="hdStepLists">Parkbelege-Vorlagen und Liste</h2><p>Je Person die Vorlage „Abrechnung Parkgebühren“ mit allen Belegen des Monats, dazu die Liste aller Personen mit Summe – zum Drucken oder als Excel.</p></div></div>
+               <p id="hdListsInfo" class="pay-download-info"></p>
+               <div class="pay-downloads">
+                  <article class="pay-download pay-download-main">
+                     <div class="pay-download-icon" aria-hidden="true">PDF</div>
+                     <div class="pay-download-text"><h3>Alle Parkbelege-Vorlagen drucken</h3><p>Je Person eine Seite „Abrechnung Parkgebühren“ mit allen Belegen des Monats – alle auf einmal, mit Platz für deine Unterschrift.</p></div>
+                     <div class="pay-download-actions"><button type="button" id="hdPrintReceipts" class="button-primary">Alle Parkbelege-Vorlagen drucken</button></div>
+                  </article>
+                  <article class="pay-download">
+                     <div class="pay-download-icon" aria-hidden="true">PDF</div>
+                     <div class="pay-download-text"><h3>Liste drucken</h3><p>Alle Personen mit Anzahl der Belege und Parkgebühr – mit Datum, deinem Namen und Platz für die Unterschrift.</p></div>
+                     <div class="pay-download-actions"><button type="button" id="hdPrintList" class="button-secondary">Liste drucken</button></div>
+                  </article>
+                  <article class="pay-download">
+                     <div class="pay-download-icon" aria-hidden="true">XLS</div>
+                     <div class="pay-download-text"><h3>Excel · Liste + Parkbelege-Vorlagen</h3><p>Eine Datei: Blatt „Parkgebühren Heidelberg“ und je Person ein Blatt „Parkbelege“.</p></div>
+                     <div class="pay-download-actions"><button type="button" id="hdExcel" class="button-secondary">Excel herunterladen</button></div>
+                  </article>
+               </div>
+            </section>
+
+            <div class="pay-nav"><button type="button" class="button-secondary" id="hdPrev">← Zurück</button><button type="button" class="button-primary" id="hdNext">Weiter →</button></div>
+         </div>
+      </main>
+      <div id="printArea" class="print-area"></div>
+      <dialog id="photoDialog" class="confirm-dialog photo-dialog"><img id="photoDialogImage" alt="Foto des Belegs"><div class="modal-buttons"><button type="button" class="button-secondary" id="photoDialogClose">Schließen</button></div></dialog>
+      <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+      <script src="cloudConfig.js"></script>
+      <script src="workflowStorage.js"></script>
+      <script src="teamDirectory.js"></script>
+      <script src="fleetStore.js"></script>
+      <script src="cloudClient.js"></script>
+      <script src="cloudInbox.js"></script>
+      <script src="cloudSettingsSync.js"></script>
+      <script src="docPdf.js"></script>
+      <script src="xlsxEndliste.js"></script>
+      <script src="officeSheets.js"></script>
+      <script src="abrechnungLogic.js"></script>
+      <script src="heidelbergApp.js"></script>
+   </body>
+</html>

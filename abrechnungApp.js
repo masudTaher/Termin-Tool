@@ -89,7 +89,7 @@
         const statementResult = await client.from('tt_statements').select('*').eq('month', month);
         const extraResult = await client.from('tt_extra_days').select('*').eq('month', month).order('date');
         const sheetResult = await client.from('tt_receipt_sheets').select('*').eq('month', month).order('person_name').order('page');
-        sheets = sheetResult.error ? [] : (sheetResult.data || []);
+        sheets = sheetResult.error ? [] : (sheetResult.data || []).filter(item => (item.station || 'Bonn') === 'Bonn');
         // R117: Monatsprüfungen dieses Monats – und wer aus dem Vormonat hierher verschoben wurde.
         const checkResult = await client.from('tt_month_checks').select('*').eq('month', month);
         checksReady = !checkResult.error;
@@ -110,7 +110,8 @@
         if (failed) { setStatus(`${TerminCloud.germanError(failed.error)} Falls Tabellen fehlen: supabase/update-5.sql im SQL Editor ausführen.`, 'error'); return; }
         // Belege der Festangestellten gehören nicht in die Abrechnung der Temporären – sie stehen unter „Überstunden & Belege“.
         const festIds = new Set((profileResult.data || []).filter(item => item.employment === 'fest').map(item => item.id));
-        receipts = receiptResult.data.filter(item => !festIds.has(item.profile_id));
+        // Update 73: Heidelberger Belege laufen auf der eigenen Seite „Abrechnung Heidelberg“.
+        receipts = receiptResult.data.filter(item => !festIds.has(item.profile_id) && (item.station || 'Bonn') === 'Bonn');
         specialDays = specialResult.data;
         payroll = payrollResult.data;
         rate = Number(monthResult.data?.daily_rate ?? 80);
@@ -1397,6 +1398,16 @@
         $('receiptForm').classList.remove('is-editing');
     }
     $('receiptEditCancel').addEventListener('click', cancelReceiptEdit);
+
+    // R125: Belegblätter einer Person hochladen (Original abgegeben) – die KI liest Name und Belege, das Büro prüft.
+    $('receiptSheetUpload')?.addEventListener('click', () => {
+        if (typeof OfficeSheets === 'undefined') { showToast('Der Upload konnte nicht geladen werden. Seite neu laden.', 'error'); return; }
+        const names = new Map();
+        (result?.rows || []).forEach(row => names.set(Abrechnung.key(row.name), { name: row.fullName || row.name, profileId: row.profileId || profiles.find(item => Abrechnung.key(item.full_name) === Abrechnung.key(row.name))?.id || null }));
+        profiles.filter(item => item.active && item.role === 'dolmetscher' && item.employment !== 'fest').forEach(item => { if (!names.has(Abrechnung.key(item.full_name))) names.set(Abrechnung.key(item.full_name), { name: item.full_name, profileId: item.id }); });
+        const range = Abrechnung.monthRange(month);
+        OfficeSheets.open({ station: 'Bonn', month, months: [{ value: month, label: range.label }], people: [...names.values()].sort((a, b) => a.name.localeCompare(b.name, 'de')), bearbeiter: profile?.full_name || '', onDone: refresh });
+    });
 
     $('receiptForm').addEventListener('submit', async event => {
         event.preventDefault();

@@ -3763,3 +3763,32 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .choice-list-workshop .choice-button { border-style: dashed; }
 .choice-list-workshop .choice-button.is-picked { border-style: solid; }
 .choice-icon { display: inline-flex; margin-inline-start: auto; color: var(--muted); }
+
+/* R125: Belegblätter vom Büro hochladen + Abrechnung Heidelberg */
+.pay-office-upload { display: grid; gap: 6px; margin: 4px 0 14px; padding: 14px 16px; border: 1px dashed var(--line-strong, var(--line)); border-radius: 14px; background: var(--surface); }
+.pay-office-upload .button-primary { justify-self: start; }
+.office-sheet { grid-template-columns: 56px minmax(0, 1fr) auto; align-items: start; }
+.office-sheet-read { color: var(--accent, #0a84d6); font-size: .84rem; font-weight: 700; }
+.office-sheet-person { margin-top: 4px; }
+.office-sheet-person input { min-height: 40px; }
+.office-sheet-dialog { width: min(96vw, 820px); }
+.hd-people { display: grid; gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
+.hd-person { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.hd-person[data-state="inaktiv"] { opacity: .6; }
+.hd-person strong { font-size: 1rem; }
+.hd-person small { display: block; color: var(--muted); }
+.hd-person .payroll-number { font-weight: 800; font-variant-numeric: tabular-nums; }
+.hd-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0 4px; }
+.hd-add .fleet-field { flex: 1 1 220px; }
+.hd-empty { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); }
+.hd-summary { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 8px 0 14px; font-weight: 700; }
+.hd-summary small { display: block; color: var(--muted); font-weight: 500; }
+.hd-sheets { display: grid; gap: 8px; margin: 8px 0; padding: 0; list-style: none; }
+.hd-sheets li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+@media (max-width: 640px) { .hd-person { grid-template-columns: minmax(0, 1fr) auto; } .office-sheet { grid-template-columns: 48px minmax(0, 1fr); } }
+/* Belegblatt-Vorlage (Druck): Kopfzeile mit Name und Monat, darunter Platz zum Aufkleben */
+.print-sheet-template { page-break-inside: avoid; }
+.print-sheet-head { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin: 6px 0 10px; font-size: 13pt; }
+.print-sheet-head b { font-size: 15pt; }
+.print-sheet-space { height: 215mm; border: 1px dashed #999; border-radius: 6px; }
+.print-sheet-note { margin: 6px 0 0; font-size: 9.5pt; color: #444; }

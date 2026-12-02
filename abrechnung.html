@@ -94,6 +94,11 @@
             <section class="directory-card pay-panel" data-payroll-panel="receipts" hidden aria-labelledby="payStepReceipts">
                <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 4</p><h2 id="payStepReceipts">Belege prüfen und drucken</h2><p>Belege, die die Dolmetscher im Portal einreichen, kommen hier an. Erst ansehen und „Geprüft“ setzen, dann je Person als PDF drucken. Belege von Hand kannst du unten eintragen.</p></div></div>
                <ol class="pay-steps" id="todoReceipts"></ol>
+               <!-- R125: Belegblätter, die eine Person im Original abgegeben hat – Foto machen, hochladen, die KI liest Name und Belege -->
+               <div class="pay-office-upload">
+                  <button type="button" class="button-primary" id="receiptSheetUpload">Belegblatt für eine Person hochladen (Foto)</button>
+                  <p class="field-hint">Hat jemand das Belegblatt im Original abgegeben? Foto machen oder scannen und hier hochladen – gern mehrere Blätter auf einmal. Die KI liest den Namen aus der Kopfzeile und alle Belege; du prüfst nur noch. <a href="heidelberg.html">Für Heidelberg gibt es eine eigene Seite.</a></p>
+               </div>
                <details class="pay-fold">
                   <summary>Beleg von Hand eintragen</summary>
                   <form id="receiptForm" class="fleet-form fleet-form-grid payroll-form">
@@ -192,6 +197,7 @@
       <script src="docPdf.js"></script>
       <script src="monatsFrist.js"></script>
       <script src="xlsxEndliste.js"></script>
+      <script src="officeSheets.js"></script>
       <script src="abrechnungLogic.js"></script>
       <script src="abrechnungApp.js"></script>
    </body>

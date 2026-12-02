@@ -12,7 +12,8 @@
 //   resetPassword  – neues vorläufiges Passwort für ein Konto vergeben (nur Admin)
 //   deleteAccount  – ein Konto endgültig löschen (nur Admin; nie das eigene, nie ein Admin-Konto)
 //   doctorInfo     – Fachrichtung und Gebäude eines Arztes im Internet nachschlagen (nur mit dem Geheimnis ANTHROPIC_API_KEY)
-//   receiptSheet   – Belegblatt (Foto) lesen: alle Belege mit Datum, Bruttobetrag, Ort, Art, Lage (R122, nur mit ANTHROPIC_API_KEY)
+//   receiptSheet   – Belegblatt (Foto) lesen: alle Belege mit Datum, Bruttobetrag, Ort, Art, Lage, dazu Name und Monat der
+//                    Kopfzeile (R122/R125, nur mit ANTHROPIC_API_KEY)
 // Einrichtung: Supabase → Edge Functions → neue Funktion "tt-push" → diesen Text einfügen → Deploy.
 // Der Schalter "Verify JWT" darf an oder aus sein – die Funktion prüft die Anmeldung selbst.
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -567,7 +568,8 @@ Deno.serve(async (req) => {
       const prompt = `Auf dem Foto ist ein weißes DIN-A4-Blatt, auf das ein Dolmetscher mehrere Park- und Tankbelege (Kassenbons, Parkscheine, Kartenbelege) geklebt hat. Finde JEDEN einzelnen Beleg auf dem Blatt und lies ihn aus.
 Je Beleg: date = Datum des Belegs (JJJJ-MM-TT; zweistellige Jahre ergänzen; fehlt es, leer), amount = der tatsächlich bezahlte Bruttobetrag in Euro als Zahl (Summe/Gesamt/Total/Betrag/zu zahlen/Brutto – NICHT Netto, NICHT MwSt., NICHT Einzelpreise, NICHT „gegeben“/„Rückgeld“), place = Ort oder Anbieter kurz (z. B. „Parkhaus Uniklinik Bonn“, „APCOA Köln“, „Aral Bonn“), kind = "Parken", "Tanken" oder "Sonstiges", box = [x0,y0,x1,y1] als Anteile der Bildbreite/-höhe (0…1) um den ganzen Beleg, confidence = 0…1.
 Gehören ein Kassenbon und der dazugehörige Kartenbeleg (EC/Kreditkarte) zum selben Bezahlvorgang (gleicher Betrag, gleiches Datum, nebeneinander), zähle ihn nur EINMAL und nimm den Kassenbon. Lass nichts aus, auch kleine, blasse oder schief geklebte Belege. Erfinde nichts: Was du nicht lesen kannst, bleibt leer oder null. Ergänze keine Werte aus anderen Belegen.
-Antworte ausschließlich mit JSON: {"receipts":[{"date":"","amount":0,"place":"","kind":"","box":[0,0,0,0],"confidence":0}],"notes":""}`;
+Steht auf dem Blatt eine Kopfzeile (gedruckt oder handschriftlich) mit dem Namen der Dolmetscherin / des Dolmetschers und dem Monat (z. B. „Name: Samir Beispiel“, „Monat: November 2026“ oder „11/2026“), gib sie zurück: person = der Name genau wie geschrieben (ohne „Name:“), month = JJJJ-MM. Fehlt etwas, bleibt es leer.
+Antworte ausschließlich mit JSON: {"person":"","month":"","receipts":[{"date":"","amount":0,"place":"","kind":"","box":[0,0,0,0],"confidence":0}],"notes":""}`;
       const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
@@ -582,7 +584,7 @@ Antworte ausschließlich mit JSON: {"receipts":[{"date":"","amount":0,"place":""
       const body = await response.json();
       const text = (Array.isArray(body?.content) ? body.content : []).filter((block: { type?: string }) => block?.type === 'text').map((block: { text?: string }) => block.text ?? '').join('\n');
       const start = text.indexOf('{'); const end = text.lastIndexOf('}');
-      let parsed: { receipts?: unknown[]; notes?: unknown } = {};
+      let parsed: { receipts?: unknown[]; notes?: unknown; person?: unknown; month?: unknown } = {};
       try { parsed = JSON.parse(text.slice(start, end + 1)); } catch (_error) { return json({ configured: true, receipts: [], error: 'Die KI-Antwort war nicht lesbar.' }); }
       const num = (value: unknown) => { const n = typeof value === 'number' ? value : Number(String(value ?? '').replace(/[^\d,.-]/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 && n < 10000 ? Math.round(n * 100) / 100 : null; };
       const frac = (value: unknown) => { const n = Number(value); return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : null; };
@@ -601,7 +603,10 @@ Antworte ausschließlich mit JSON: {"receipts":[{"date":"","amount":0,"place":""
         };
       }).filter((item) => item.amount != null || item.date || item.place);
       const total = Math.round(receipts.reduce((sum, item) => sum + (item.amount ?? 0), 0) * 100) / 100;
-      return json({ configured: true, receipts, total, notes: String(parsed.notes ?? '').slice(0, 300) });
+      // R125: Name und Monat aus der Kopfzeile des Blatts (Belegblatt-Vorlage) – das Büro ordnet damit Blätter Personen zu.
+      const person = String(parsed.person ?? '').replace(/\s+/g, ' ').replace(/^name\s*:?\s*/i, '').trim().slice(0, 80);
+      const sheetMonth = String(parsed.month ?? '').trim();
+      return json({ configured: true, receipts, total, notes: String(parsed.notes ?? '').slice(0, 300), person, month: /^\d{4}-\d{2}$/.test(sheetMonth) ? sheetMonth : '' });
     }
 
     return json({ error: 'Unbekannte Aufgabe.' }, 400);

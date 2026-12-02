@@ -135,6 +135,7 @@
             { page: 'dolmetscher', href: 'dolmetscher.html', label: 'Dolmetscher', icon: ICONS.people },
             { page: 'aerzte', href: 'aerzte.html', label: 'Ärzte & Standorte', icon: ICONS.pin },
             { page: 'abrechnung', href: 'abrechnung.html', label: 'Abrechnung', icon: ICONS.euro },
+            { page: 'heidelberg', href: 'heidelberg.html', label: 'Abrechnung Heidelberg', icon: ICONS.euro, hint: 'Nur Parkbelege' },
             { page: 'fest', href: 'festangestellte.html', label: 'Festangestellte', icon: ICONS.clock },
             { page: 'kontrolle', href: 'kontrolle.html', label: 'Kontrolle', icon: ICONS.check },
             { page: 'nachrichten', href: 'nachrichten.html', label: 'Nachrichten', icon: ICONS.message }
