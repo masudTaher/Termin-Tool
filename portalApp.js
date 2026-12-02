@@ -3492,7 +3492,7 @@ if (!window.TerminContact) {
         if (!window.ScanCam?.supported()) { $('receiptPhoto').click(); return; }
         const result = await ScanCam.open({ title: 'Beleg scannen', single: true, shape: 'beleg', onCapture: (file, info) => useReceiptFile(file, info?.result, { settings: info?.settings }) });
         if (result.reason === 'galerie') $('receiptPhoto').click();
-        else if (result.reason === 'fehler') { toast(`${result.error || 'Die Kamera konnte nicht gestartet werden.'} Wähle das Foto aus der Galerie oder nimm die Foto-App.`, 'info'); $('receiptPhoto').click(); }
+        else if (result.reason === 'fehler') { toast(`${result.error || 'Die Kamera konnte nicht gestartet werden.'}${ScanCam.denied?.(result.error) ? '' : ' Wähle das Foto aus der Galerie oder nimm die Foto-App.'}`, 'info'); if (ScanCam.denied?.(result.error)) ScanCam.nativeCapture($('receiptPhoto')); else $('receiptPhoto').click(); }
     });
     $('receiptPhoto').addEventListener('change', () => { const file = $('receiptPhoto').files?.[0]; $('receiptPhoto').value = ''; if (file) useReceiptFile(file); });
 

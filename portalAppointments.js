@@ -494,7 +494,7 @@ window.PortalAppointments = (function () {
         if (!window.ScanCam?.supported()) { $('apptSlipFile').click(); return; }
         const result = await ScanCam.open({ title: 'Terminzettel scannen', single: true, onCapture: (file, info) => useSlipFile(file, info?.result, info?.settings) });
         if (result.reason === 'galerie') $('apptSlipFile').click();
-        else if (result.reason === 'fehler') { toast(`${result.error || 'Die Kamera konnte nicht gestartet werden.'} Wähle das Foto aus der Galerie oder nimm die Foto-App.`, 'info'); $('apptSlipFile').click(); }
+        else if (result.reason === 'fehler') { toast(`${result.error || 'Die Kamera konnte nicht gestartet werden.'}${ScanCam.denied?.(result.error) ? '' : ' Wähle das Foto aus der Galerie oder nimm die Foto-App.'}`, 'info'); if (ScanCam.denied?.(result.error)) ScanCam.nativeCapture($('apptSlipFile')); else $('apptSlipFile').click(); }
     });
     $('apptSlipFile').addEventListener('change', () => { const file = $('apptSlipFile').files?.[0]; $('apptSlipFile').value = ''; if (file) useSlipFile(file); });
 

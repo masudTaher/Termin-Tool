@@ -296,7 +296,7 @@
             if (!window.ScanCam?.supported()) { input.click(); return; }
             const result = await ScanCam.open({ title: 'Belegblatt scannen', shape: 'blatt', count: pages.length, onCapture: (file, info) => addPage(file, info?.result) });
             if (result.reason === 'galerie') input.click();
-            else if (result.reason === 'fehler') { toast(`${result.error || 'Die Kamera konnte nicht gestartet werden.'} Wähle die Fotos aus der Galerie.`, 'info'); input.click(); }
+            else if (result.reason === 'fehler') { toast(`${result.error || 'Die Kamera konnte nicht gestartet werden.'}${ScanCam.denied?.(result.error) ? '' : ' Wähle die Fotos aus der Galerie.'}`, 'info'); if (ScanCam.denied?.(result.error)) ScanCam.nativeCapture(input); else input.click(); }
         });
         input.addEventListener('change', async () => { const files = [...(input.files || [])]; input.value = ''; for (const file of files) await addPage(file); });
         submitButton.addEventListener('click', submit);

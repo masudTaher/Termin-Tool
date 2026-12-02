@@ -616,8 +616,8 @@ window.PortalDocs = (function () {
             });
             if (result.reason === 'galerie') { $('docGallery').click(); return; }
             if (result.reason === 'fehler') {
-                toast(`${result.error || 'Die Kamera konnte nicht gestartet werden.'} Es öffnet sich die Foto-App.`, 'info');
-                $('docCamera').click();
+                toast(`${result.error || 'Die Kamera konnte nicht gestartet werden.'}${ScanCam.denied?.(result.error) ? '' : ' Es öffnet sich die Foto-App.'}`, 'info');
+                if (ScanCam.denied?.(result.error)) ScanCam.nativeCapture($('docCamera')); else $('docCamera').click();
                 return;
             }
             if (!result.captured) replaceId = null;      // „Neu aufnehmen“ abgebrochen: Die alte Seite bleibt.

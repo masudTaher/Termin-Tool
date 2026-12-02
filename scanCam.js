@@ -41,7 +41,7 @@ window.ScanCam = (function () {
 
     function errorText(error) {
         const name = error?.name || '';
-        if (name === 'NotAllowedError' || name === 'SecurityError') return 'Die Kamera ist für diese App nicht erlaubt. Erlaube sie in den Einstellungen des Browsers – oder nimm die Foto-App.';
+        if (name === 'NotAllowedError' || name === 'SecurityError') return 'Die Kamera ist für diese App gesperrt – es öffnet sich stattdessen die Foto-App des Handys. Zum Freischalten (iPhone): Einstellungen → Safari → Kamera → „Erlauben“; ist die App auf dem Startbildschirm, hilft nur: App entfernen und über Safari neu hinzufügen.';
         if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'Auf diesem Gerät wurde keine Kamera gefunden.';
         if (name === 'NotReadableError' || name === 'AbortError') return 'Die Kamera wird gerade von einer anderen App benutzt.';
         return 'Die Kamera konnte nicht gestartet werden.';
@@ -400,6 +400,21 @@ window.ScanCam = (function () {
         });
     }
 
+    // R133: Wenn die App die Kamera nicht öffnen darf (Erlaubnis verweigert), öffnet ein Datei-Feld mit capture="environment"
+    // direkt die Foto-App des Handys – dafür braucht die Seite keine Kamera-Erlaubnis. Danach kommt das Feld wieder in den
+    // Normalzustand (Galerie oder Kamera zur Wahl).
+    function nativeCapture(input) {
+        if (!input) return;
+        const had = input.hasAttribute('capture');
+        input.setAttribute('capture', 'environment');
+        const restore = () => { if (!had) input.removeAttribute('capture'); input.removeEventListener('change', restore); window.removeEventListener('focus', later); };
+        const later = () => window.setTimeout(restore, 1500);
+        input.addEventListener('change', restore, { once: true });
+        window.addEventListener('focus', later, { once: true });
+        input.click();
+    }
+    const denied = error => /für diese App gesperrt/.test(String(error || ''));
+
     // ---------- Kamera ----------
     async function open(options = {}) {
         if (active) return { captured: 0, reason: 'fehler', error: 'schon offen' };
@@ -711,5 +726,5 @@ window.ScanCam = (function () {
         });
     }
 
-    return { supported, open, review, adjust, prepare, prepareFull, look, close: () => active?.finish('fertig'), LIMITS };
+    return { supported, open, review, adjust, prepare, prepareFull, look, nativeCapture, denied, close: () => active?.finish('fertig'), LIMITS };
 })();
