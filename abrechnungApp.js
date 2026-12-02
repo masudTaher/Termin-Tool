@@ -39,9 +39,10 @@
     const deadlineOver = () => Boolean(Frist && deadlineOf() && Frist.countdown(deadlineOf()).over);
     let countdownTimer = null;
     // Schritte der Seite (R84): month → list → special → receipts → lists → send. Der zuletzt offene Schritt bleibt bis zum Neuladen.
-    const STEPS = ['month', 'list', 'special', 'receipts', 'lists', 'send'];
+    // R133: month → list → special → receipts → check (Überprüfung durch die Dolmetscher: Tage, dann Parkbelege) → close (Endliste & Abschluss)
+    const STEPS = ['month', 'list', 'special', 'receipts', 'check', 'close'];
     const STEP_KEY = 'terminTool.payroll.step';
-    const savedStep = () => { try { const saved = sessionStorage.getItem(STEP_KEY); return STEPS.includes(saved) ? saved : 'month'; } catch (error) { return 'month'; } };
+    const savedStep = () => { try { const saved = { lists: 'close', send: 'close' }[sessionStorage.getItem(STEP_KEY)] || sessionStorage.getItem(STEP_KEY); return STEPS.includes(saved) ? saved : 'month'; } catch (error) { return 'month'; } };
     let tab = savedStep();
     // Archiv: alle freigegebenen Abrechnungen über alle Monate (null = noch nicht geladen)
     let archive = null;
@@ -156,6 +157,7 @@
         check.title = result.checks.length ? result.checks.join('\n') : '';
         check.dataset.kind = result.checks.length ? 'warn' : 'ok';
         renderCheckBox();
+        renderCloseBox();
 
         $('payrollNames').replaceChildren(...result.rows.map(row => { const option = el('option'); option.value = row.name; return option; }));
         $('payrollPlaces').replaceChildren(...[...new Set(receipts.map(item => item.place).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')).map(place => { const option = el('option'); option.value = place; return option; }));
@@ -169,7 +171,7 @@
         renderArchive();
         renderWizard();
         // Das Archiv wird geholt, sobald der Schritt „Senden“ zum ersten Mal offen ist – und nach jeder Freigabe neu.
-        if (tab === 'send' && archive == null) loadArchive();
+        if (tab === 'close' && archive == null) loadArchive();
     }
 
     // Schrittleiste: welcher Schritt ist offen, wo wartet noch etwas, „Zurück“/„Weiter“.
@@ -187,7 +189,7 @@
         const index = STEPS.indexOf(tab);
         $('payPrev').hidden = index <= 0;
         $('payNext').hidden = index >= STEPS.length - 1;
-        const titles = { month: 'Monat', list: 'Arbeitstage', special: 'Sondertage', receipts: 'Belege', lists: 'Endliste', send: 'Abschließen' };
+        const titles = { month: 'Monat', list: 'Arbeitstage', special: 'Sondertage', receipts: 'Parkbelege', check: 'Überprüfung', close: 'Endliste & Abschluss' };
         $('payPrev').textContent = index > 0 ? `← Zurück: ${titles[STEPS[index - 1]]}` : '← Zurück';
         $('payNext').textContent = index < STEPS.length - 1 ? `Weiter: ${titles[STEPS[index + 1]]} →` : 'Weiter →';
         try { sessionStorage.setItem(STEP_KEY, tab); } catch (error) { /* gilt dann nur bis zum Neuladen */ }
@@ -202,19 +204,45 @@
     $('payNext').addEventListener('click', () => goStep(STEPS[STEPS.indexOf(tab) + 1]));
     document.querySelectorAll('[data-goto]').forEach(button => button.addEventListener('click', () => goStep(button.dataset.goto)));
 
-    // ---------- Monatsprüfung (R117) ----------
-    // Schritt 1: Frist, Zähler, Nachricht an die Dolmetscher, Stand der Prüfung.
+    // ---------- Überprüfung durch die Dolmetscher (R117 / R133) ----------
+    // Schritt 5: zwei Runden – 1) Arbeitstage prüfen, 2) Parkbelege. Jede Runde geht nur an die, die sie noch nicht erledigt haben.
     const temporaryPeople = () => profiles.filter(item => item.active && item.role === 'dolmetscher' && item.employment !== 'fest');
+    const STAGE = {
+        tage: { title: 'Arbeitstage prüfen', page: 'abrechnungTage', short: 'Tage' },
+        belege: { title: 'Parkbelege', page: 'abrechnungBelege', short: 'Parkbelege' }
+    };
+    const stageSentAt = stage => stage === 'tage' ? (monthInfo?.days_sent_at || monthInfo?.reminder_sent_at || null) : (monthInfo?.receipts_sent_at || null);
+    const stageSent = stage => Boolean(stageSentAt(stage));
+    const checkRows = () => result.rows.filter(row => row.profileId);
+    const stageDone = (row, stage) => Abrechnung.checkDone(row) || row.check?.status === 'rückmeldung' || Boolean(stage === 'tage' ? row.check?.days_confirmed_at : row.check?.receipts_done_at);
+    const stageOpen = stage => checkRows().filter(row => !stageDone(row, stage) && row.check?.status !== 'nächster_monat');
+    // „Bestätigt“ im Sinne der Dolmetscher: beide Schritte erledigt (auch mit offenen Rückmeldungen – die klärt das Büro in Schritt 5).
+    const personDone = row => Abrechnung.checkDone(row) || (stageDone(row, 'tage') && stageDone(row, 'belege'));
+    const fullyDone = () => checkRows().filter(personDone);
+    const missingText = row => { const parts = []; if (!stageDone(row, 'tage')) parts.push('Tage bestätigen'); if (!stageDone(row, 'belege')) parts.push('Parkbelege (scannen oder „keine“)'); return parts.join(' + ') || 'fertig'; };
+    const stampShort = value => value ? new Date(value).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
+
+    function progressBar(done, total) {
+        const wrap = el('div', 'pay-progress');
+        const percent = total ? Math.round(done / total * 100) : 0;
+        const bar = el('div', 'pay-progress-bar'); const fill = el('i'); fill.style.width = `${percent}%`; bar.append(fill);
+        wrap.append(bar, el('strong', 'pay-progress-text', `${percent} % erledigt · ${done} von ${total} ${total === 1 ? 'Person hat' : 'Personen haben'} bestätigt`));
+        wrap.dataset.state = total && done === total ? 'fertig' : '';
+        return wrap;
+    }
+
     function renderCheckBox() {
         const box = $('payCheckBox');
         if (!box) return;
         if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
         box.replaceChildren();
-        if (!checksReady) { box.append(el('p', 'payroll-check', 'Für die Monatsprüfung fehlt noch ein Datenbank-Update (Update 69). Bitte supabase/update-69.sql im SQL Editor ausführen.')); box.firstChild.dataset.kind = 'warn'; return; }
+        if (!checksReady) { box.append(el('p', 'payroll-check', 'Für die Überprüfung fehlt noch ein Datenbank-Update (Update 69/75). Bitte supabase/update-75.sql im SQL Editor ausführen.')); box.firstChild.dataset.kind = 'warn'; return; }
         const range = Abrechnung.monthRange(month);
         const deadline = deadlineOf();
+        const rows = checkRows();
+        // Frist + Zähler
         const head = el('div', 'pay-check-head');
-        head.append(el('h3', null, `Monatsprüfung ${range.label}`), el('p', 'pay-check-rule', Frist?.RULE || ''));
+        head.append(el('h3', null, `Überprüfung ${range.label}`), el('p', 'pay-check-rule', Frist?.RULE || ''));
         const fields = el('div', 'payroll-settings pay-check-fields');
         const field = el('div', 'fleet-field');
         const label = el('label', null, 'Frist für die Dolmetscher'); label.htmlFor = 'payrollDeadline';
@@ -237,59 +265,142 @@
         };
         tick();
         countdownTimer = setInterval(tick, 60000);
-        const people = temporaryPeople();
-        const rows = result.rows.filter(row => row.profileId);
-        const confirmed = rows.filter(row => ['bestätigt', 'erledigt'].includes(row.check?.status));
-        const feedbackRows = rows.filter(row => row.check?.status === 'rückmeldung');
-        const open = Abrechnung.checksOpen(result.rows);
-        const status = el('p', 'pay-check-status');
-        if (!reminderSent()) status.textContent = `Noch nicht gestartet. Mit „Prüfung starten“ bekommen alle ${people.length} temporären Dolmetscher eine Nachricht aufs Handy und in der App: Belegblatt scannen, Arbeitstage prüfen und bis zur Frist bestätigen.`;
-        else status.textContent = `Nachricht gesendet am ${new Date(monthInfo.reminder_sent_at).toLocaleDateString('de-DE')}${monthInfo.reminder_sent_by ? ` von ${monthInfo.reminder_sent_by}` : ''} · ${confirmed.length} von ${rows.length} bestätigt${feedbackRows.length ? ` · ${feedbackRows.length} mit Rückmeldung` : ''}${open.length ? ` · noch offen: ${open.map(row => row.name).join(', ')}` : ' · alle fertig ✓'}`;
-        status.dataset.state = reminderSent() ? (open.length ? 'offen' : 'fertig') : '';
-        const actions = el('div', 'pay-check-actions');
-        const start = el('button', 'button-primary', reminderSent() ? 'Nachricht noch einmal senden' : `Prüfung starten · Nachricht an ${people.length} Dolmetscher`);
-        start.type = 'button'; start.id = 'payCheckStart';
-        start.addEventListener('click', () => startCheck(start));
-        actions.append(start);
-        if (reminderSent() && open.length) {
-            const remind = el('button', 'button-secondary', `Erinnern: ${open.length} ${open.length === 1 ? 'Person' : 'Personen'}`);
-            remind.type = 'button'; remind.id = 'payCheckRemind';
-            remind.addEventListener('click', () => remindPeople(open.map(row => row.profileId), remind));
-            actions.append(remind);
-        }
-        box.append(head, fields, counter, status, actions);
+        box.append(head, fields, counter, progressBar(fullyDone().length, rows.length));
+        if (!rows.length) { box.append(el('p', 'fleet-footnote', 'In diesem Monat steht noch niemand mit Portal-Konto in der Liste.')); return; }
+
+        // Runde 1 und 2
+        const stageBox = (stage, number, hint) => {
+            const info = STAGE[stage];
+            const open = stageOpen(stage);
+            const done = rows.length - open.length;
+            const sentAt = stageSentAt(stage);
+            const locked = stage === 'belege' && !stageSent('tage');
+            const card = el('section', 'pay-stage');
+            card.dataset.stage = stage;
+            card.dataset.state = locked ? 'gesperrt' : !sentAt ? 'bereit' : open.length ? 'offen' : 'fertig';
+            const top = el('div', 'pay-stage-head');
+            top.append(el('span', 'pay-stage-no', open.length || !sentAt ? String(number) : '✓'), el('h4', null, `${info.title}`), el('span', 'pay-stage-count', `${done} von ${rows.length} fertig`));
+            card.append(top, el('p', 'pay-stage-hint', hint));
+            const status = el('p', 'pay-check-status');
+            status.dataset.state = sentAt ? (open.length ? 'offen' : 'fertig') : '';
+            status.textContent = locked ? 'Erst, wenn die Tage-Prüfung gesendet ist.' : sentAt ? `Gesendet am ${new Date(sentAt).toLocaleDateString('de-DE')}${(stage === 'tage' ? (monthInfo?.days_sent_by || monthInfo?.reminder_sent_by) : monthInfo?.receipts_sent_by) ? ` von ${stage === 'tage' ? (monthInfo.days_sent_by || monthInfo.reminder_sent_by) : monthInfo.receipts_sent_by}` : ''} · ${open.length ? `noch offen: ${open.map(row => row.name).join(', ')}` : 'alle fertig ✓'}` : `Noch nicht gesendet. ${open.length === rows.length ? `Alle ${rows.length}` : `${open.length} von ${rows.length}`} ${open.length === 1 ? 'Person bekommt' : 'Personen bekommen'} die Nachricht${done ? ` – ${done} ${done === 1 ? 'hat' : 'haben'} diesen Schritt schon vorab erledigt und ${done === 1 ? 'bekommt' : 'bekommen'} nichts` : ''}.`;
+            card.append(status);
+            const actions = el('div', 'pay-check-actions');
+            const send = el('button', sentAt ? 'button-secondary' : 'button-primary', sentAt ? `Noch einmal senden (${open.length})` : `${info.title} senden · an ${open.length} ${open.length === 1 ? 'Person' : 'Personen'}`);
+            send.type = 'button'; send.id = stage === 'tage' ? 'payCheckStart' : 'payCheckStartReceipts'; send.disabled = locked || !open.length;
+            if (!open.length && !sentAt) send.textContent = 'Alle haben diesen Schritt schon erledigt';
+            send.addEventListener('click', () => sendStage(stage, send));
+            actions.append(send);
+            if (sentAt && open.length) {
+                const remind = el('button', 'button-secondary', `Alle erinnern (${open.length})`);
+                remind.type = 'button'; remind.id = stage === 'tage' ? 'payCheckRemind' : 'payCheckRemindReceipts';
+                remind.addEventListener('click', () => remindPeople(open.map(row => row.profileId), remind, stage));
+                actions.append(remind);
+            }
+            card.append(actions);
+            if (sentAt && open.length) {
+                const list = el('ul', 'pay-stage-list');
+                open.forEach(row => {
+                    const item = el('li');
+                    const text = el('span'); text.append(el('strong', null, row.name), el('small', null, stage === 'belege' && row.check?.days_confirmed_at ? `Tage bestätigt ${stampShort(row.check.days_confirmed_at)} · Parkbelege fehlen` : `${info.short} fehlen`));
+                    const remind = el('button', 'button-quiet', 'Erinnern'); remind.type = 'button';
+                    remind.addEventListener('click', event => remindPeople([row.profileId], event.currentTarget, stage));
+                    item.append(text, remind);
+                    list.append(item);
+                });
+                card.append(list);
+            }
+            if (stage === 'belege') {
+                const none = rows.filter(row => row.check?.no_receipts);
+                if (none.length) card.append(el('p', 'fleet-footnote', `„Keine Parkbelege“ (0 €): ${none.map(row => row.name).join(', ')}`));
+            }
+            return card;
+        };
+        box.append(
+            stageBox('tage', 1, 'Jede Person bestätigt in der App ihre Arbeitstage des Monats – oder meldet beim Tag, was nicht stimmt (Tag fehlt, Sondertag, falsch gerechnet). Geht schon am letzten Tag des Monats.'),
+            stageBox('belege', 2, 'Belegblatt scannen – oder „Keine Parkbelege“ antippen (dann 0 €). Erst senden, wenn die Tage-Prüfung raus ist.')
+        );
         if (carried.length) box.append(el('p', 'pay-check-carried', `Aus dem Vormonat hierher verschoben: ${carried.map(item => item.person_name).join(', ')} – ihre Tage und Belege des Vormonats bitte bei der Person als Bemerkung aufnehmen.`));
         if (emptyPeople.length) box.append(el('p', 'fleet-footnote', `Nicht in der Endliste (in diesem Monat keine Arbeitstage, Belege oder Sondertage): ${emptyPeople.map(row => row.name).join(', ')}.`));
     }
 
-    // Nachricht an alle temporären Dolmetscher (App + Handy) und Frist speichern.
-    async function startCheck(button) {
+    // Eine Runde senden: Nachricht in der App + Mitteilung aufs Handy – nur an die, die den Schritt noch nicht erledigt haben.
+    async function sendStage(stage, button) {
         const range = Abrechnung.monthRange(month);
         const deadline = deadlineOf();
-        const people = temporaryPeople();
-        const ok = await confirmDialog(`${range.label}: Nachricht an ${people.length} temporäre Dolmetscher senden?\n\n„Bitte bis ${Frist.label(deadline)}: Parkbelege auf das Belegblatt kleben und scannen, Arbeitstage prüfen und bestätigen.“`, 'Nachricht senden');
+        const info = STAGE[stage];
+        const open = stageOpen(stage);
+        if (!open.length) { showToast('Alle haben diesen Schritt schon erledigt.', 'info'); return; }
+        const text = stage === 'tage'
+            ? `${info.title} ${range.label}: Bitte bis ${Frist.label(deadline)} in der App unter „Abrechnung“ deine Arbeitstage prüfen und bestätigen. Stimmt ein Tag nicht (Tag fehlt, Sondertag, falsch gerechnet), tippe beim Tag auf „Stimmt nicht“.`
+            : `${info.title} ${range.label}: Bitte bis ${Frist.label(deadline)} alle Parkbelege des Monats auf das Belegblatt kleben und in der App scannen – oder „Keine Parkbelege“ antippen, wenn du keine hast.`;
+        const ok = await confirmDialog(`${range.label} · ${info.title}: Nachricht an ${open.length} ${open.length === 1 ? 'Person' : 'Personen'} senden?\n\n„${text}“`, 'Nachricht senden');
         if (!ok) return;
         button.disabled = true;
-        const body = `Monatsprüfung ${range.label}: Bitte bis ${Frist.label(deadline)} in der App unter „Abrechnung“ deine Arbeitstage prüfen und bestätigen – und vorher alle Parkbelege auf das Belegblatt kleben und scannen. Stimmt etwas nicht (Tag fehlt, Sondertag, falsch gerechnet), gib es beim Tag als Rückmeldung an. Wer die Frist verpasst, kommt in den nächsten Monat.`;
-        const message = await client.from('tt_messages').insert({ sender_name: profile.full_name || 'Einsatzleitung', audience: 'temporär', recipient_ids: [], body });
+        const ids = open.map(row => row.profileId);
+        const message = await client.from('tt_messages').insert({ sender_name: profile.full_name || 'Einsatzleitung', audience: 'einzeln', recipient_ids: ids, body: text });
         if (message.error) { showToast(TerminCloud.germanError(message.error), 'error'); button.disabled = false; return; }
-        const saved = await client.from('tt_payroll_months').upsert({ month, daily_rate: rate, check_date: checkDate || null, deadline, reminder_sent_at: new Date().toISOString(), reminder_sent_by: profile.full_name || '' }, { onConflict: 'month' });
-        if (saved.error) {
-            // Ohne die Spalte reminder_sent_by (ältere Datenbank) noch einmal ohne sie.
-            const again = await client.from('tt_payroll_months').upsert({ month, daily_rate: rate, check_date: checkDate || null, deadline, reminder_sent_at: new Date().toISOString() }, { onConflict: 'month' });
-            if (again.error) { showToast(TerminCloud.germanError(again.error), 'error'); button.disabled = false; return; }
+        const now = new Date().toISOString();
+        const fields = stage === 'tage'
+            ? { month, daily_rate: rate, check_date: checkDate || null, deadline, days_sent_at: now, days_sent_by: profile.full_name || '', reminder_sent_at: monthInfo?.reminder_sent_at || now, reminder_sent_by: monthInfo?.reminder_sent_by || profile.full_name || '' }
+            : { month, daily_rate: rate, check_date: checkDate || null, deadline, receipts_sent_at: now, receipts_sent_by: profile.full_name || '' };
+        let saved = await client.from('tt_payroll_months').upsert(fields, { onConflict: 'month' });
+        if (saved.error && /days_sent|receipts_sent/i.test(saved.error.message || '')) {
+            // Ohne Update 75: wenigstens „Prüfung gestartet“ merken.
+            saved = await client.from('tt_payroll_months').upsert({ month, daily_rate: rate, check_date: checkDate || null, deadline, reminder_sent_at: now, reminder_sent_by: profile.full_name || '' }, { onConflict: 'month' });
+            if (!saved.error) showToast('Hinweis: Für die zwei Runden fehlt noch Update 75 in der Datenbank.', 'info');
         }
-        const sent = await TerminCloud.callFunction({ action: 'notify', audience: 'temporär', title: `Monatsprüfung ${range.label}`, body: `Bitte bis ${Frist.shortLabel(deadline)}: Belegblatt scannen, Arbeitstage prüfen und bestätigen.`, page: 'abrechnung' });
-        showToast(sent.ok ? `Nachricht an ${people.length} Dolmetscher gesendet${sent.data?.sent ? ` · ${sent.data.sent} aufs Handy` : ''}.` : `Nachricht in der App gespeichert – Handy-Mitteilung nicht gesendet: ${sent.reason}`, 'success');
+        if (saved.error) { showToast(TerminCloud.germanError(saved.error), 'error'); button.disabled = false; return; }
+        const sent = await TerminCloud.callFunction({ action: 'notify', audience: 'einzeln', recipientIds: ids, title: `${info.title} ${range.label}`, body: stage === 'tage' ? `Bitte bis ${Frist.shortLabel(deadline)}: Arbeitstage prüfen und bestätigen.` : `Bitte bis ${Frist.shortLabel(deadline)}: Belegblatt scannen – oder „Keine Parkbelege“ antippen.`, page: info.page });
+        showToast(sent.ok ? `${info.title}: Nachricht an ${ids.length} ${ids.length === 1 ? 'Person' : 'Personen'} gesendet${sent.data?.sent ? ` · ${sent.data.sent} aufs Handy` : ''}.` : `Nachricht in der App gespeichert – Handy-Mitteilung nicht gesendet: ${sent.reason}`, 'success');
         await refresh();
         window.refreshCloudInbox?.();
     }
-    async function remindPeople(ids, button) {
+    // Erinnerung an einzelne Personen – genau mit dem Schritt, der fehlt; ein Tipp auf die Mitteilung öffnet diesen Schritt in der App.
+    async function remindPeople(ids, button, stage = '') {
         if (button) button.disabled = true;
         const range = Abrechnung.monthRange(month);
-        const sent = await TerminCloud.callFunction({ action: 'notify', audience: 'einzeln', recipientIds: ids, title: `Monatsprüfung ${range.label}`, body: `Deine Bestätigung fehlt noch – Frist ${Frist.shortLabel(deadlineOf())}. Bitte in der App unter „Abrechnung“ prüfen und bestätigen.`, page: 'abrechnung' });
-        showToast(sent.ok ? (sent.data?.sent ? `Erinnerung an ${sent.data.sent} ${sent.data.sent === 1 ? 'Person' : 'Personen'} gesendet.` : 'Niemand hat Mitteilungen eingeschaltet – bitte anrufen oder schreiben.') : `Erinnerung nicht gesendet: ${sent.reason}`, sent.ok && sent.data?.sent ? 'success' : 'info');
+        const rows = checkRows().filter(row => ids.includes(row.profileId));
+        const which = stage || (rows.length && rows.every(row => stageDone(row, 'tage')) ? 'belege' : 'tage');
+        const info = STAGE[which];
+        const sent = await TerminCloud.callFunction({ action: 'notify', audience: 'einzeln', recipientIds: ids, title: `Erinnerung: ${info.title} ${range.label}`, body: which === 'tage' ? `Deine Arbeitstage sind noch nicht bestätigt – Frist ${Frist.shortLabel(deadlineOf())}. Tippe hier, dann bist du direkt beim richtigen Schritt.` : `Deine Parkbelege fehlen noch – Belegblatt scannen oder „Keine Parkbelege“ antippen. Frist ${Frist.shortLabel(deadlineOf())}.`, page: info.page });
+        showToast(sent.ok ? (sent.data?.sent ? `Erinnerung (${info.short}) an ${sent.data.sent} ${sent.data.sent === 1 ? 'Person' : 'Personen'} gesendet.` : 'Niemand hat Mitteilungen eingeschaltet – bitte anrufen oder schreiben.') : `Erinnerung nicht gesendet: ${sent.reason}`, sent.ok && sent.data?.sent ? 'success' : 'info');
         if (button) button.disabled = false;
+    }
+    // Schritt 6: Wer ist fertig, wer fehlt – mit Prozent.
+    function renderCloseBox() {
+        const box = $('payCloseBox');
+        if (!box) return;
+        box.replaceChildren();
+        const rows = checkRows();
+        const done = rows.filter(personDone);
+        const open = rows.filter(row => !personDone(row));
+        box.append(progressBar(done.length, rows.length));
+        const pending = done.filter(row => row.check?.status === 'rückmeldung');
+        if (pending.length) { const warn = el('p', 'payroll-check', `${pending.length} ${pending.length === 1 ? 'Person hat' : 'Personen haben'} bestätigt, aber mit Rückmeldung – bitte in Schritt 5 klären, dann zählt die Endliste sie als geprüft: ${pending.map(row => row.name).join(', ')}.`); warn.dataset.kind = 'warn'; box.append(warn); }
+        const lists = el('div', 'pay-close-lists');
+        const column = (title, items, render) => {
+            const col = el('section', 'pay-close-col');
+            col.append(el('h4', null, `${title} (${items.length})`));
+            const ul = el('ul', 'pay-stage-list');
+            if (!items.length) ul.append(el('li', 'pay-stage-empty', title.startsWith('Fertig') ? 'Noch niemand.' : 'Niemand – alle fertig ✓'));
+            items.forEach(row => ul.append(render(row)));
+            col.append(ul);
+            return col;
+        };
+        lists.append(
+            column('Fertig – bestätigt', done, row => { const item = el('li'); const text = el('span'); const openFb = (row.check?.feedback || []).filter(f => !f.done).length; text.append(el('strong', null, row.name), el('small', null, row.check?.status === 'erledigt' ? `vom Büro abgeschlossen${row.check.decided_by ? ` (${row.check.decided_by})` : ''}` : `bestätigt am ${stampShort(row.check?.confirmed_at)}${row.check?.no_receipts ? ' · keine Parkbelege' : ''}${openFb ? ` · ${openFb} ${openFb === 1 ? 'Rückmeldung' : 'Rückmeldungen'} offen (Schritt 5)` : ''}`)); item.append(text); item.dataset.state = openFb ? 'offen' : 'fertig'; return item; }),
+            column('Fehlt noch', open, row => {
+                const item = el('li'); item.dataset.state = 'offen';
+                const text = el('span'); text.append(el('strong', null, row.name), el('small', null, row.check?.status === 'nächster_monat' ? 'in den nächsten Monat verschoben' : missingText(row)));
+                item.append(text);
+                if (row.check?.status !== 'nächster_monat') { const remind = el('button', 'button-quiet', 'Erinnern'); remind.type = 'button'; remind.addEventListener('click', event => remindPeople([row.profileId], event.currentTarget)); item.append(remind); }
+                return item;
+            })
+        );
+        box.append(lists);
+        const noAccount = result.rows.filter(row => !row.profileId);
+        if (noAccount.length) box.append(el('p', 'fleet-footnote', `Ohne Portal-Konto (zählen ohne Bestätigung): ${noAccount.map(row => row.name).join(', ')}`));
     }
     // Entscheidung des Büros: Prüfung abschließen ('erledigt') oder in den nächsten Monat verschieben ('nächster_monat'), zurückholen ('offen').
     async function decideCheck(row, status, note = '') {
@@ -1006,7 +1117,7 @@
         // 2d. Monatsprüfung: Wer hat noch nicht bestätigt? Nach der Frist entscheidet das Büro: trotzdem aufnehmen oder nächster Monat.
         const waitingCheck = result.rows.filter(row => row.profileId && !Abrechnung.checkDone(row) && row.check?.status !== 'rückmeldung');
         const late = over ? waitingCheck : [];
-        const sC = step('pruefung', 1, 'Monatsprüfung: Bestätigungen', waitingCheck.length + deferred.length, !checksReady ? 'Dafür fehlt Update 69 in der Datenbank' : !reminderSent() ? 'Noch nicht gestartet – in Schritt 1 „Prüfung starten“' : late.length ? `Frist abgelaufen (${Frist.shortLabel(deadlineOf())}) – ${late.length} ohne Bestätigung: aufnehmen oder nächster Monat?` : waitingCheck.length ? `Wartet auf ${waitingCheck.length} ${waitingCheck.length === 1 ? 'Person' : 'Personen'} · Frist ${Frist.label(deadlineOf())}` : 'Alle haben bestätigt ✓', !over);
+        const sC = step('pruefung', 1, 'Bestätigungen: wer fehlt, Entscheidung nach der Frist', waitingCheck.length + deferred.length, !checksReady ? 'Dafür fehlt Update 69 in der Datenbank' : !reminderSent() ? 'Noch nicht gestartet – oben „Arbeitstage prüfen senden“' : late.length ? `Frist abgelaufen (${Frist.shortLabel(deadlineOf())}) – ${late.length} ohne Bestätigung: aufnehmen oder nächster Monat?` : waitingCheck.length ? `Wartet auf ${waitingCheck.length} ${waitingCheck.length === 1 ? 'Person' : 'Personen'} · Frist ${Frist.label(deadlineOf())}` : 'Alle haben bestätigt ✓', !over);
         waitingCheck.forEach(row => {
             const state = Abrechnung.checkState(row, { reminderSent: true, over });
             sC.body.append(line(`${row.name} · ${row.total == null ? '–' : euro(row.total)}`, over ? `verspätet – Frist war ${Frist.label(deadlineOf())}` : `${state.text} · ${Frist.countdown(deadlineOf()).text}`,
@@ -1056,15 +1167,15 @@
         steps.push(s6.item);
 
         // Jeder Punkt steht in dem Schritt, zu dem er gehört.
-        const home = { receipts: 'todoReceipts', print: 'todoReceipts', objections: 'todoSend', extra: 'todoDays', feedback: 'todoDays', pruefung: 'todoDays', checks: 'todoDays', specialChecks: 'todoSpecial', release: 'todoSend', waiting: 'todoSend', confirmed: 'todoSend' };
-        const groups = { todoDays: [], todoSpecial: [], todoReceipts: [], todoSend: [] };
+        const home = { receipts: 'todoReceipts', print: 'todoReceipts', objections: 'todoSend', extra: 'todoDays', feedback: 'todoCheck', pruefung: 'todoCheck', checks: 'todoDays', specialChecks: 'todoSpecial', release: 'todoSend', waiting: 'todoSend', confirmed: 'todoSend' };
+        const groups = { todoDays: [], todoSpecial: [], todoReceipts: [], todoCheck: [], todoSend: [] };
         steps.forEach(item => groups[home[item.dataset.step]].push(item));
         Object.entries(groups).forEach(([id, items]) => $(id)?.replaceChildren(...items));
-        stepBadges.list = { open: reported.length + dayChecks.length + feedbackItems.length + toClose.length + late.length, done: result.rows.length > 0 };
+        stepBadges.list = { open: reported.length + dayChecks.length, done: result.rows.length > 0 };
         stepBadges.special = { open: specialChecks.length, done: true };
         stepBadges.receipts = { open: newReceipts.length + toPrint.length, done: true };
-        stepBadges.lists = { open: 0, done: reminderSent() && !Abrechnung.checksOpen(result.rows).length };
-        stepBadges.send = { open: objections.length + ready.length, waiting: waiting.length, done: result.rows.length > 0 && !ready.length && !objections.length };
+        stepBadges.check = { open: feedbackItems.length + toClose.length + late.length, waiting: stageOpen('belege').length, done: stageSent('tage') && stageSent('belege') && !Abrechnung.checksOpen(result.rows).length };
+        stepBadges.close = { open: objections.length + ready.length, waiting: waiting.length, done: result.rows.length > 0 && !ready.length && !objections.length };
     }
 
     function renderList() {
@@ -1481,7 +1592,7 @@
         const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
         $('payrollTemplateInfo').textContent = `${Abrechnung.monthRange(month).label}: ${count(result.rows.length, 'Person', 'Personen')} in der Endliste · ${count(withReceipts.length, 'Parkbelege-Vorlage', 'Parkbelege-Vorlagen')} · Tagessatz ${euro(rate)} · Bearbeiter/in: ${profile?.full_name || '–'}${checkDate ? ` · Prüfdatum ${Abrechnung.longDate(checkDate)}` : ''}`;
         if (!result.rows.length) { gate.textContent = 'Für diesen Monat steht niemand in der Endliste.'; gate.dataset.state = 'warn'; }
-        else if (open.length) { gate.textContent = `Die Endliste gibt es erst, wenn alle bestätigt haben. Noch offen (${open.length}): ${open.map(row => row.name).join(', ')} – siehe Schritt 2 „Monatsprüfung“.`; gate.dataset.state = 'warn'; }
+        else if (open.length) { gate.textContent = `Die Endliste gibt es erst, wenn alle bestätigt haben. Noch offen (${open.length}): ${open.map(row => row.name).join(', ')} – oben „Erinnern“ oder Schritt 5 „Überprüfung“.`; gate.dataset.state = 'warn'; }
         else { gate.textContent = 'Alle Dolmetscher haben ihren Monat bestätigt ✓ – die Endliste kann erstellt werden.'; gate.dataset.state = 'ok'; }
         const locked = Boolean(open.length) || !result.rows.length;
         ['payrollExcel', 'payrollPrint'].forEach(id => { const node = $(id); if (node) { node.disabled = locked; node.title = locked ? 'Erst, wenn alle Dolmetscher bestätigt haben' : ''; } });

@@ -244,8 +244,10 @@ Deno.serve(async (req) => {
       const pages: Record<string, string> = {
         nachrichten: 'portal.html?seite=nachrichten', auftraege: 'portal.html?seite=auftraege', rueckfragen: 'portal.html?seite=rueckfragen',
         start: 'portal.html', arbeitstage: 'portal.html?seite=arbeitstage', zeiten: 'portal.html?seite=zeiten', abrechnung: 'portal.html?seite=abrechnung',
+        // R133: Erinnerung genau zum fehlenden Schritt der Monatsprüfung
+        abrechnungTage: 'portal.html?seite=abrechnung&schritt=tage', abrechnungBelege: 'portal.html?seite=abrechnung&schritt=belege',
       };
-      const tags: Record<string, string> = { rueckfragen: 'rueckfrage', start: 'anfrage', arbeitstage: 'wochenplan', zeiten: 'abwesenheit', abrechnung: 'abrechnung' };
+      const tags: Record<string, string> = { rueckfragen: 'rueckfrage', start: 'anfrage', arbeitstage: 'wochenplan', zeiten: 'abwesenheit', abrechnung: 'abrechnung', abrechnungTage: 'abrechnung-tage', abrechnungBelege: 'abrechnung-belege' };
       const page = String(input.page ?? 'nachrichten');
       const result = await sendTo((people ?? []).map((item) => item.id), {
         title: String(input.title ?? 'Nachricht von der Einsatzleitung').slice(0, 80),

@@ -297,8 +297,10 @@ const Abrechnung = (() => {
         if (check?.status === 'erledigt') return { code: 'erledigt', text: 'geprüft ✓', kind: 'erledigt' };
         if (check?.status === 'bestätigt') return { code: 'bestätigt', text: 'bestätigt ✓', kind: 'erledigt' };
         if (check?.status === 'rückmeldung') return { code: 'rückmeldung', text: openFeedback ? `${openFeedback} ${openFeedback === 1 ? 'Rückmeldung' : 'Rückmeldungen'}` : 'Rückmeldung geklärt', kind: openFeedback ? 'offen' : 'in Arbeit' };
-        if (!reminderSent) return { code: 'nicht_gestartet', text: 'Prüfung nicht gestartet', kind: 'bekannt' };
-        return over ? { code: 'verspätet', text: 'verspätet – nicht bestätigt', kind: 'offen' } : { code: 'offen', text: 'wartet auf Bestätigung', kind: 'in Arbeit' };
+        // R133: Zwischenstand der zwei Runden (Tage, Parkbelege)
+        const partial = check?.days_confirmed_at ? 'Tage ✓ · Parkbelege offen' : check?.receipts_done_at ? 'Parkbelege ✓ · Tage offen' : '';
+        if (!reminderSent) return { code: 'nicht_gestartet', text: partial ? `${partial} (vorab)` : 'Prüfung nicht gestartet', kind: partial ? 'in Arbeit' : 'bekannt' };
+        return over ? { code: 'verspätet', text: `verspätet – ${partial || 'nicht bestätigt'}`, kind: 'offen' } : { code: 'offen', text: partial || 'wartet auf Bestätigung', kind: 'in Arbeit' };
     }
     // Die Endliste gibt es erst, wenn jede Person mit Konto bestätigt hat (oder das Büro ihre Prüfung abgeschlossen hat).
     const checkDone = row => !row.profileId || ['bestätigt', 'erledigt'].includes(row.check?.status || '');

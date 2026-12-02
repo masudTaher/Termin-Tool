@@ -246,7 +246,12 @@ if (!window.TerminContact) {
         if (wanted === 'nachrichten') { history.replaceState(null, '', location.pathname); goTo('messages'); }
         else if (wanted === 'auftraege') { history.replaceState(null, '', location.pathname); goTo('jobs'); }
         else if (wanted === 'rueckfragen') { history.replaceState(null, '', location.pathname); goTo('requests'); }
-        else if (wanted === 'abrechnung') { history.replaceState(null, '', location.pathname); goTo('statement'); }
+        else if (wanted === 'abrechnung') {
+            // R133: Erinnerung „Tage prüfen“ / „Parkbelege“ – direkt zum offenen Schritt (portalCheck.js lädt evtl. noch).
+            const schritt = new URLSearchParams(location.search).get('schritt'); history.replaceState(null, '', location.pathname); goTo('statement');
+            const focus = tries => { if (window.PortalCheck?.focusStep) window.PortalCheck.focusStep(schritt); else if (tries < 40) window.setTimeout(() => focus(tries + 1), 250); };
+            if (schritt) focus(0);
+        }
         else if (wanted === 'fahrzeug') { history.replaceState(null, '', location.pathname); goTo('vehicle'); window.requestAnimationFrame(() => $('driverNotesBox')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
         else if (wanted === 'arbeitstage') { history.replaceState(null, '', location.pathname); goTo(isFest() ? 'overtime' : 'workdays'); }
         else if (wanted === 'zeiten') {

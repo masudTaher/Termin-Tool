@@ -12,7 +12,7 @@
    <body data-page="abrechnung">
       <main class="container">
          <div class="page-heading fleet-heading">
-            <div><p class="page-kicker">ONLINE · BUCHHALTUNG</p><h1>Monatsabrechnung</h1><p>Schritt für Schritt: Monat wählen und die Monatsprüfung starten, Rückmeldungen und Belegblätter prüfen, Endliste und Parkbelege-Vorlagen erstellen, abschließen. Du kannst jederzeit zu einem Schritt springen.</p></div>
+            <div><p class="page-kicker">ONLINE · BUCHHALTUNG</p><h1>Monatsabrechnung</h1><p>Schritt für Schritt: Monat wählen, Arbeitstage und Sondertage prüfen, Parkbelege prüfen – dann die Überprüfung an die Dolmetscher senden (zuerst die Tage, danach die Parkbelege). Haben alle bestätigt, kommen Endliste und Abschluss. Du kannst jederzeit zu einem Schritt springen.</p></div>
          </div>
          <p id="payrollStatus" class="workflow-status" role="status" aria-live="polite" hidden></p>
 
@@ -20,27 +20,25 @@
             <!-- Schrittleiste: ein Schritt ist offen, die anderen zeigen, ob dort noch etwas wartet -->
             <nav class="pay-wizard-wrap" aria-label="Schritte der Monatsabrechnung">
                <ol class="pay-wizard" id="payWizard">
-                  <li><button type="button" data-payroll-tab="month" class="pay-wiz is-active"><span class="pay-wiz-no">1</span><span class="pay-wiz-text"><strong>Monat</strong><small>Monat, Frist, Prüfung starten</small></span><b class="pay-wiz-badge" hidden></b></button></li>
-                  <li><button type="button" data-payroll-tab="list" class="pay-wiz"><span class="pay-wiz-no">2</span><span class="pay-wiz-text"><strong>Arbeitstage</strong><small>Prüfung, Rückmeldungen</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+                  <li><button type="button" data-payroll-tab="month" class="pay-wiz is-active"><span class="pay-wiz-no">1</span><span class="pay-wiz-text"><strong>Monat</strong><small>Monat, Tagessatz, Prüfdatum</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+                  <li><button type="button" data-payroll-tab="list" class="pay-wiz"><span class="pay-wiz-no">2</span><span class="pay-wiz-text"><strong>Arbeitstage</strong><small>je Person prüfen</small></span><b class="pay-wiz-badge" hidden></b></button></li>
                   <li><button type="button" data-payroll-tab="special" class="pay-wiz"><span class="pay-wiz-no">3</span><span class="pay-wiz-text"><strong>Sondertage</strong><small>besonders bezahlte Tage</small></span><b class="pay-wiz-badge" hidden></b></button></li>
-                  <li><button type="button" data-payroll-tab="receipts" class="pay-wiz"><span class="pay-wiz-no">4</span><span class="pay-wiz-text"><strong>Belege</strong><small>prüfen und drucken</small></span><b class="pay-wiz-badge" hidden></b></button></li>
-                  <li><button type="button" data-payroll-tab="lists" class="pay-wiz"><span class="pay-wiz-no">5</span><span class="pay-wiz-text"><strong>Endliste</strong><small>Excel, Drucken, Parkbelege-Vorlagen</small></span><b class="pay-wiz-badge" hidden></b></button></li>
-                  <li><button type="button" data-payroll-tab="send" class="pay-wiz"><span class="pay-wiz-no">6</span><span class="pay-wiz-text"><strong>Abschließen</strong><small>Abrechnung ins Portal</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+                  <li><button type="button" data-payroll-tab="receipts" class="pay-wiz"><span class="pay-wiz-no">4</span><span class="pay-wiz-text"><strong>Parkbelege</strong><small>prüfen, hochladen, drucken</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+                  <li><button type="button" data-payroll-tab="check" class="pay-wiz"><span class="pay-wiz-no">5</span><span class="pay-wiz-text"><strong>Überprüfung</strong><small>Tage, dann Parkbelege an die Dolmetscher</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+                  <li><button type="button" data-payroll-tab="close" class="pay-wiz"><span class="pay-wiz-no">6</span><span class="pay-wiz-text"><strong>Endliste &amp; Abschluss</strong><small>wer fertig ist, wer fehlt</small></span><b class="pay-wiz-badge" hidden></b></button></li>
                </ol>
                <p id="payTodoSummary" class="pay-todo-summary" role="status" aria-live="polite">Wird geladen …</p>
             </nav>
 
             <!-- Schritt 1: Monat -->
             <section class="directory-card pay-panel" data-payroll-panel="month" aria-labelledby="payStepMonth">
-               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 1</p><h2 id="payStepMonth">Monat wählen und Prüfung starten</h2><p>Für welchen Monat rechnest du ab? Tagessatz und Prüfdatum stehen später auf den Listen. Am Monatsende startest du hier die Monatsprüfung: Die Dolmetscher scannen ihr Belegblatt, prüfen ihre Tage und bestätigen bis zur Frist.</p></div></div>
+               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 1</p><h2 id="payStepMonth">Monat wählen</h2><p>Für welchen Monat rechnest du ab? Tagessatz und Prüfdatum stehen später auf den Listen. Die Überprüfung durch die Dolmetscher startest du in Schritt 5 – erst, wenn du Arbeitstage, Sondertage und Parkbelege selbst durchgesehen hast.</p></div></div>
                <div class="payroll-settings">
                   <div class="fleet-field"><label for="payrollMonth">Abrechnungsmonat</label><input id="payrollMonth" type="month"></div>
                   <div class="fleet-field"><label for="payrollRate">Tagessatz (€)</label><input id="payrollRate" type="number" min="0" step="1"></div>
                   <div class="fleet-field"><label for="payrollCheckDate">Prüfdatum <span class="optional-label">Datum für die Unterschrift</span></label><input id="payrollCheckDate" type="date"></div>
                </div>
                <p id="payrollCheck" class="payroll-check" role="status"></p>
-               <!-- R117: Monatsprüfung – Frist, Zähler, Nachricht an die Dolmetscher -->
-               <section id="payCheckBox" class="pay-check-box" aria-label="Monatsprüfung"></section>
                <div class="fleet-summary payroll-summary">
                   <article class="overview-card"><span class="overview-label">Belege</span><strong id="sumReceipts">0 €</strong><small id="sumReceiptCount"></small></article>
                   <article class="overview-card overview-card-open"><span class="overview-label">Salary</span><strong id="sumSalary">0 €</strong><small id="sumPersons"></small></article>
@@ -49,19 +47,18 @@
                <div class="pay-guide">
                   <h3>So läuft die Abrechnung</h3>
                   <ol class="pay-guide-list">
-                     <li><button type="button" data-goto="month"><strong>Monatsprüfung starten</strong><span>Am Monatsende: Nachricht an alle temporären Dolmetscher – Belegblatt scannen, Arbeitstage prüfen und bis zur Frist bestätigen (3 Werktage nach dem 1.).</span></button></li>
-                     <li><button type="button" data-goto="list"><strong>Arbeitstage und Rückmeldungen prüfen</strong><span>Die Tage zählen von selbst. Rückmeldungen der Dolmetscher (Tag fehlt, Sondertag, falsch gerechnet) klären; wer die Frist verpasst: aufnehmen oder nächster Monat.</span></button></li>
+                     <li><button type="button" data-goto="list"><strong>Arbeitstage prüfen</strong><span>Die Tage zählen von selbst aus den Terminen. Gemeldete Zusatztage bestätigen, offene Punkte klären.</span></button></li>
                      <li><button type="button" data-goto="special"><strong>Sondertage eintragen</strong><span>Tage, die nicht mit dem Tagessatz bezahlt werden – zum Beispiel ein Flughafen-Einsatz für 100 €.</span></button></li>
-                     <li><button type="button" data-goto="receipts"><strong>Belegblätter prüfen und drucken</strong><span>Die gescannten Belegblätter ansehen, Belege „Geprüft“ setzen, Übersicht + Originalseiten drucken.</span></button></li>
-                     <li><button type="button" data-goto="lists"><strong>Endliste und Parkbelege-Vorlagen</strong><span>Erst wenn alle bestätigt haben: Endliste als Excel oder Druck, alle Parkbelege-Vorlagen auf einmal drucken.</span></button></li>
-                     <li><button type="button" data-goto="send"><strong>Abschließen</strong><span>Die fertige Abrechnung geht ins Portal – wer schon bestätigt hat, muss nichts mehr tun.</span></button></li>
+                     <li><button type="button" data-goto="receipts"><strong>Parkbelege prüfen</strong><span>Gescannte Belegblätter ansehen, Belege „Geprüft“ setzen; abgegebene Blätter selbst hochladen.</span></button></li>
+                     <li><button type="button" data-goto="check"><strong>Überprüfung senden</strong><span>Zuerst „Tage prüfen“ an die Dolmetscher, danach „Parkbelege“. Wer schon fertig ist, bekommt nichts. Rückmeldungen klären, Nachzügler erinnern – genau mit dem Schritt, der fehlt.</span></button></li>
+                     <li><button type="button" data-goto="close"><strong>Endliste &amp; Abschluss</strong><span>Wenn alle bestätigt haben: wie viele fertig sind, wer fehlt; Endliste als Excel oder Druck, Parkbelege-Vorlagen, Monat abschließen.</span></button></li>
                   </ol>
                </div>
             </section>
 
             <!-- Schritt 2: Arbeitstage je Person -->
             <section class="directory-card pay-panel" data-payroll-panel="list" hidden aria-labelledby="payStepList">
-               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 2</p><h2 id="payStepList">Arbeitstage prüfen</h2><p>Ein Tipp auf einen Namen zeigt alles zu dieser Person: jeden Arbeitstag mit seinen Terminen, Sondertage, Belege und die Rechnung. Die Arbeitstage zählen von selbst – du musst nichts einzeln freigeben.</p></div></div>
+               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 2</p><h2 id="payStepList">Arbeitstage prüfen</h2><p>Ein Tipp auf einen Namen zeigt alles zu dieser Person: jeden Arbeitstag mit seinen Terminen, Sondertage, Belege und die Rechnung. Die Arbeitstage zählen von selbst – du musst nichts einzeln freigeben. Rückmeldungen der Dolmetscher aus der Überprüfung klärst du in Schritt 5.</p></div></div>
                <ol class="pay-steps" id="todoDays"></ol>
                <div class="archive-tools">
                   <label class="board-search archive-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/></svg><input id="personSearch" type="search" autocomplete="off" placeholder="Name suchen" aria-label="In der Liste nach Namen suchen"></label>
@@ -92,7 +89,7 @@
 
             <!-- Schritt 4: Belege -->
             <section class="directory-card pay-panel" data-payroll-panel="receipts" hidden aria-labelledby="payStepReceipts">
-               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 4</p><h2 id="payStepReceipts">Belege prüfen und drucken</h2><p>Belege, die die Dolmetscher im Portal einreichen, kommen hier an. Erst ansehen und „Geprüft“ setzen, dann je Person als PDF drucken. Belege von Hand kannst du unten eintragen.</p></div></div>
+               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 4</p><h2 id="payStepReceipts">Parkbelege prüfen</h2><p>Belege, die die Dolmetscher im Portal einreichen, kommen hier an. Erst ansehen und „Geprüft“ setzen, dann je Person als PDF drucken. Belege von Hand kannst du unten eintragen.</p></div></div>
                <ol class="pay-steps" id="todoReceipts"></ol>
                <!-- R125: Belegblätter, die eine Person im Original abgegeben hat – Foto machen, hochladen, die KI liest Name und Belege -->
                <div class="pay-office-upload">
@@ -117,15 +114,26 @@
                <div class="fleet-table-wrap"><table class="fleet-table"><thead><tr><th>Name</th><th>Datum</th><th>Ort</th><th>Betrag</th><th>Art · Nachweis</th><th>Bemerkung</th><th>Foto</th><th>Status</th><th>Druck</th><th>Aktion</th></tr></thead><tbody id="receiptBody"></tbody></table></div>
             </section>
 
-            <!-- Schritt 5: Endliste & Parkbelege-Vorlagen (R117) -->
-            <section class="directory-card pay-panel" data-payroll-panel="lists" hidden aria-labelledby="payStepLists">
-               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 5</p><h2 id="payStepLists">Endliste &amp; Parkbelege-Vorlagen</h2><p>Nur noch zwei Dinge: die Endliste (so viele Zeilen wie Personen, mit Platz für deine Unterschrift) und je Person die Parkbelege-Vorlage. Die Endliste gibt es erst, wenn alle Dolmetscher ihren Monat bestätigt haben.</p></div></div>
+            <!-- Schritt 5: Überprüfung durch die Dolmetscher (R133): zuerst die Tage, danach die Parkbelege -->
+            <section class="directory-card pay-panel" data-payroll-panel="check" hidden aria-labelledby="payStepCheck">
+               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 5</p><h2 id="payStepCheck">Überprüfung durch die Dolmetscher</h2><p>Zwei Runden: Zuerst schickst du „Arbeitstage prüfen“ – jede Person bestätigt ihre Tage in der App (oder meldet, was nicht stimmt). Danach „Parkbelege“ – Belegblatt scannen oder „Keine Parkbelege“. Wer einen Schritt schon vorab erledigt hat, bekommt dafür keine Nachricht mehr. Erinnerungen gehen immer genau mit dem Schritt, der fehlt.</p></div></div>
+               <section id="payCheckBox" class="pay-check-box" aria-label="Überprüfung"></section>
+               <ol class="pay-steps" id="todoCheck"></ol>
+            </section>
+
+            <!-- Schritt 6: Endliste & Abschluss -->
+            <section class="directory-card pay-panel" data-payroll-panel="close" hidden aria-labelledby="payStepClose">
+               <div class="pay-panel-head">
+                  <div><p class="page-kicker">SCHRITT 6</p><h2 id="payStepClose">Endliste &amp; Abschluss</h2><p>Hier siehst du, wie viele bestätigt haben und wer noch fehlt. Die Endliste gibt es, sobald alle fertig sind. Zum Schluss geht die Abrechnung ins Portal – wer bestätigt hat, sieht sie als abgeschlossen.</p></div>
+                  <div class="pay-panel-actions"><button type="button" id="releaseAll" class="button-primary" title="Nach der Überprüfung: Alle Abrechnungen dieses Monats gehen ins Portal; wer bestätigt hat, muss nichts mehr tun">Monat abschließen · an alle senden</button></div>
+               </div>
+               <section id="payCloseBox" class="pay-close-box" aria-label="Stand der Bestätigungen"></section>
                <p id="payrollListsGate" class="payroll-check" role="status"></p>
                <p id="payrollTemplateInfo" class="pay-download-info"></p>
                <div class="pay-downloads">
                   <article class="pay-download pay-download-main">
                      <div class="pay-download-icon" aria-hidden="true">XLS</div>
-                     <div class="pay-download-text"><h3>Excel · Endliste + Parkbelege-Vorlagen</h3><p>Eine Datei: Blatt „Endliste“ mit allen Personen des Monats (Formeln rechnen in Excel weiter) und je Person ein Blatt „Parkbelege“. Spalten passen sich dem längsten Namen an.</p></div>
+                     <div class="pay-download-text"><h3>Excel · Endliste + Parkbelege-Vorlagen</h3><p>Eine Datei: Blatt „Endliste“ mit allen Personen des Monats (Formeln rechnen in Excel weiter) und je Person ein Blatt „Parkbelege“.</p></div>
                      <div class="pay-download-actions"><button type="button" id="payrollExcel" class="button-primary">Excel herunterladen</button></div>
                   </article>
                   <article class="pay-download">
@@ -138,14 +146,6 @@
                      <div class="pay-download-text"><h3>Alle Parkbelege-Vorlagen drucken</h3><p>Je Person eine Seite „Abrechnung Parkgebühren“ mit allen Belegen des Monats – alle auf einmal, in einem Druck.</p></div>
                      <div class="pay-download-actions"><button type="button" id="payrollPrintReceipts" class="button-secondary">Alle Parkbelege-Vorlagen drucken</button></div>
                   </article>
-               </div>
-            </section>
-
-            <!-- Schritt 6: Senden & Bestätigen -->
-            <section class="directory-card pay-panel" data-payroll-panel="send" hidden aria-labelledby="payStepSend">
-               <div class="pay-panel-head">
-                  <div><p class="page-kicker">SCHRITT 6</p><h2 id="payStepSend">Abschließen</h2><p>Zum Schluss geht die fertige Abrechnung ins Portal. Wer seinen Monat in der Monatsprüfung bestätigt hat, sieht sie als abgeschlossen – ohne noch einmal zu bestätigen. Nur wer ohne Bestätigung aufgenommen wurde, bestätigt hier noch; Einwände beantwortest du hier.</p></div>
-                  <div class="pay-panel-actions"><button type="button" id="releaseAll" class="button-primary" title="Am Monatsende, nach der Prüfung: Alle Abrechnungen dieses Monats gehen zum Bestätigen an die Dolmetscher">Monat abschließen · an alle senden</button></div>
                </div>
                <ol class="pay-steps" id="todoSend"></ol>
                <details class="pay-fold" id="archiveFold">

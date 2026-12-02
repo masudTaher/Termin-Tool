@@ -15,7 +15,11 @@
     const missing = error => /does not exist|schema cache|PGRST202|PGRST205|function .* not found/i.test(`${error?.code || ''} ${error?.message || ''}`);
 
     // Welche Monate kommen für die Prüfung in Frage? Der Vormonat – und der laufende, sobald er vorbei ist.
-    const candidates = () => { const now = new Date(); const list = [Frist.previousMonth(now)]; if (Frist.monthOver(Frist.currentMonth(now), now)) list.push(Frist.currentMonth(now)); return list; };
+    // R133: Am letzten Tag des Monats darf schon vorab bestätigt werden – dann zählt der laufende Monat mit.
+    const lastDayOf = month => { const [y, m] = month.split('-').map(Number); return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`; };
+    const todayIso = () => new Date().toLocaleDateString('sv-SE');
+    const fromLastDay = (month, now = new Date()) => todayIso() >= lastDayOf(month);
+    const candidates = () => { const now = new Date(); const list = [Frist.previousMonth(now)]; if (Frist.monthOver(Frist.currentMonth(now), now) || fromLastDay(Frist.currentMonth(now), now)) list.push(Frist.currentMonth(now)); return list; };
     async function loadMonth(month) {
         if (!client() || !Frist) return null;
         const { data, error } = await client().rpc('tt_month_check_state', { p_month: month });
@@ -28,7 +32,17 @@
         await Promise.all(candidates().map(loadMonth));
         core()?.refreshHome?.();
     }
-    const show = (month, state) => Boolean(state && (state.reminder_sent_at || state.check || (Frist.monthOver(month) && month >= Frist.previousMonth())));
+    const show = (month, state) => Boolean(state && (state.reminder_sent_at || state.days_sent_at || state.check || ((Frist.monthOver(month) || fromLastDay(month)) && month >= Frist.previousMonth())));
+    const daysDone = state => Boolean(state?.check?.days_confirmed_at) || ['bestätigt', 'rückmeldung', 'erledigt'].includes(state?.check?.status || '');
+    const receiptsDone = state => Boolean(state?.check?.receipts_done_at) || ['bestätigt', 'rückmeldung', 'erledigt'].includes(state?.check?.status || '');
+    async function doStep(month, which) {
+        const { data, error } = await client().rpc('tt_month_step', { p_month: month, p_step: which });
+        if (error) { core().toast(missing(error) ? 'Dafür fehlt noch ein Datenbank-Update (Update 75). Bitte der Einsatzleitung Bescheid sagen.' : TerminCloud.germanError(error), 'error'); return false; }
+        const state = states.get(month) || { month };
+        state.check = data;
+        states.set(month, state);
+        return true;
+    }
     const deadlineOf = (month, state) => state?.deadline || Frist.deadline(month);
     const feedbackOf = state => Array.isArray(state?.check?.feedback) ? state.check.feedback : [];
 
@@ -40,7 +54,8 @@
             const status = state.check?.status || 'offen';
             if (status !== 'offen') continue;
             const count = Frist.countdown(deadlineOf(month, state));
-            return { month, text: count.over ? `Monatsprüfung ${monthLabel(month)}: Frist abgelaufen – bitte trotzdem jetzt bestätigen` : `Monatsprüfung ${monthLabel(month)}: bitte prüfen und bestätigen – ${count.text}` };
+            const what = !daysDone(state) ? 'Arbeitstage bestätigen' : 'Parkbelege: Belegblatt scannen oder „Keine Parkbelege“';
+            return { month, text: count.over ? `Abrechnung ${monthLabel(month)}: ${what} – Frist abgelaufen, bitte jetzt` : `Abrechnung ${monthLabel(month)}: ${what} – ${count.text}` };
         }
         return null;
     }
@@ -139,35 +154,51 @@
         if (status === 'offen') {
             const steps = el('ol', 'month-check-steps');
             const step = (number, done, title, hint, ...buttons) => {
-                const item = el('li', 'month-check-step'); item.dataset.done = done ? 'ja' : '';
+                const item = el('li', 'month-check-step'); item.dataset.done = done ? 'ja' : ''; item.dataset.step = ['', 'tage', 'belege', 'fertig'][number] || '';
                 const text = el('div'); text.append(el('strong', null, title));
                 if (hint) text.append(el('small', null, hint));
                 buttons.filter(Boolean).forEach(button => text.append(button));
                 item.append(el('span', 'month-check-no', done ? '✓' : String(number)), text);
                 return item;
             };
-            const sheetsDone = state.sheets > 0 || state.receipts > 0;
-            const scan = el('button', 'button-secondary', sheetsDone ? 'Weitere Seite scannen' : 'Belegblatt scannen'); scan.type = 'button';
-            scan.addEventListener('click', () => { if (window.PortalSheets) PortalSheets.open(); else core().goTo('receipts'); });
-            steps.append(step(1, sheetsDone, 'Parkbelege auf das Belegblatt kleben und scannen', sheetsDone ? `${state.sheets} ${state.sheets === 1 ? 'Seite' : 'Seiten'} · ${state.receipts} ${state.receipts === 1 ? 'Beleg' : 'Belege'} eingereicht` : 'Alle Park- und Tankbelege des Monats auf weißes Papier, dann einmal scannen. Keine Belege? Dann einfach weiter.', scan));
+            // 1 · Arbeitstage bestätigen (geht schon am letzten Tag des Monats)
+            const d1 = daysDone(state);
             const wrong = el('button', 'button-secondary', 'Ein Tag stimmt nicht'); wrong.type = 'button'; wrong.id = 'monthCheckWrong';
             wrong.addEventListener('click', () => openFeedback(month));
-            steps.append(step(2, false, 'Arbeitstage prüfen', 'Unten stehen deine Tage. Fehlt einer, war einer ein Sondertag oder stimmt etwas nicht? Dann beim Tag auf „Stimmt nicht“ tippen oder hier melden.', wrong));
-            const confirm = el('button', 'button-primary big-button', feedback.length ? `Rest stimmt – bestätigen (${feedback.length} ${feedback.length === 1 ? 'Rückmeldung' : 'Rückmeldungen'})` : 'Alles stimmt – Monat bestätigen'); confirm.type = 'button'; confirm.id = 'monthCheckConfirm';
-            confirm.addEventListener('click', async () => {
-                const ok = core().askYesNo ? await core().askYesNo({ title: `${monthLabel(month)} bestätigen?`, text: feedback.length ? `Deine ${feedback.length === 1 ? 'Rückmeldung bleibt' : 'Rückmeldungen bleiben'} dabei offen – das Büro prüft sie.` : 'Danach kann das Büro die Abrechnung erstellen.', okLabel: 'Bestätigen' }) : true;
-                if (!ok) return;
-                confirm.disabled = true;
-                if (await respond(month, feedback.length ? 'rückmeldung' : 'bestätigt', feedback)) { core().toast('Danke – dein Monat ist bestätigt.', 'success'); core().refreshStatement?.(); core().refreshHome?.(); }
-                confirm.disabled = false;
+            const confirmDays = el('button', 'button-primary big-button', feedback.length ? `Rest stimmt – Tage bestätigen (${feedback.length} ${feedback.length === 1 ? 'Rückmeldung' : 'Rückmeldungen'})` : 'Meine Tage stimmen – bestätigen'); confirmDays.type = 'button'; confirmDays.id = 'monthCheckDays';
+            confirmDays.addEventListener('click', async () => {
+                confirmDays.disabled = true;
+                if (await doStep(month, 'tage')) { core().toast('Danke – deine Arbeitstage sind bestätigt. Jetzt noch die Parkbelege.', 'success'); core().refreshStatement?.(); core().refreshHome?.(); }
+                confirmDays.disabled = false;
             });
-            steps.append(step(3, false, 'Bestätigen', count.over ? 'Die Frist ist abgelaufen – bitte trotzdem jetzt bestätigen. Das Büro entscheidet, ob der Monat noch aufgenommen wird.' : 'Wenn alles stimmt (oder du alles gemeldet hast).', confirm));
+            steps.append(step(1, d1, 'Arbeitstage bestätigen', d1 ? `Bestätigt am ${new Date(check.days_confirmed_at || check.confirmed_at).toLocaleDateString('de-DE')} ✓` : 'Unten stehen deine Tage des Monats. Fehlt einer, war einer ein Sondertag oder stimmt etwas nicht? Dann beim Tag auf „Stimmt nicht“ tippen – sonst hier bestätigen.', d1 ? null : wrong, d1 ? null : confirmDays));
+            // 2 · Parkbelege: Belegblatt scannen oder „Keine Parkbelege“
+            const d2 = receiptsDone(state);
+            const hasReceipts = state.sheets > 0 || state.receipts > 0;
+            const scan = el('button', hasReceipts ? 'button-secondary' : 'button-primary big-button', hasReceipts ? 'Weitere Seite scannen' : 'Belegblatt scannen'); scan.type = 'button'; scan.id = 'monthCheckScan';
+            scan.addEventListener('click', () => { if (window.PortalSheets) PortalSheets.open(); else core().goTo('receipts'); });
+            const allIn = el('button', 'button-primary big-button', `Alle Belege sind drin – fertig (${state.receipts} ${state.receipts === 1 ? 'Beleg' : 'Belege'})`); allIn.type = 'button'; allIn.id = 'monthCheckReceipts';
+            allIn.addEventListener('click', async () => { allIn.disabled = true; if (await doStep(month, 'belege')) { core().toast('Danke – Parkbelege erledigt.', 'success'); core().refreshStatement?.(); core().refreshHome?.(); } allIn.disabled = false; });
+            const none = el('button', hasReceipts ? 'button-quiet' : 'button-secondary', 'Keine Parkbelege in diesem Monat'); none.type = 'button'; none.id = 'monthCheckNone';
+            none.addEventListener('click', async () => {
+                const ok = core().askYesNo ? await core().askYesNo({ title: 'Keine Parkbelege?', text: `Für ${monthLabel(month)} werden dann 0 € Parkgebühren abgerechnet.`, okLabel: 'Ja, keine Parkbelege' }) : true;
+                if (!ok) return;
+                none.disabled = true;
+                if (await doStep(month, 'keine_belege')) { core().toast('Notiert: keine Parkbelege (0 €).', 'success'); core().refreshStatement?.(); core().refreshHome?.(); }
+                none.disabled = false;
+            });
+            const undo = el('button', 'button-quiet', check?.no_receipts ? 'Doch Belege – zurück' : 'Noch einen Beleg nachreichen'); undo.type = 'button'; undo.id = 'monthCheckUndo';
+            undo.addEventListener('click', async () => { if (await doStep(month, 'belege_zurueck')) { core().refreshStatement?.(); if (!check?.no_receipts && window.PortalSheets) PortalSheets.open(); } });
+            const handed = state.sheets > 0 ? `${state.receipts} ${state.receipts === 1 ? 'Beleg' : 'Belege'} auf ${state.sheets} ${state.sheets === 1 ? 'Seite' : 'Seiten'}` : `${state.receipts} ${state.receipts === 1 ? 'Beleg' : 'Belege'}`;
+            steps.append(step(2, d2, 'Parkbelege', d2 ? (check?.no_receipts ? 'Keine Parkbelege in diesem Monat (0 €) ✓' : `${handed} eingereicht ✓`) : hasReceipts ? `${handed} eingereicht. Alles drin? Dann „fertig“.` : 'Alle Park- und Tankbelege des Monats auf weißes Papier kleben und einmal scannen – oder „Keine Parkbelege“, wenn du keine hast.', d2 ? undo : scan, d2 ? null : (hasReceipts ? allIn : none), d2 || !hasReceipts ? null : none));
+            // 3 · Fertig
+            steps.append(step(3, false, 'Fertig', d1 && d2 ? 'Beides erledigt – dein Monat ist bestätigt.' : count.over ? 'Die Frist ist abgelaufen – bitte beide Schritte trotzdem jetzt erledigen. Das Büro entscheidet, ob der Monat noch aufgenommen wird.' : 'Sobald Tage und Parkbelege erledigt sind, ist dein Monat bestätigt – du musst nichts mehr tun.'));
             card.append(steps);
             if (count.over) card.append(el('p', 'month-check-late', `Frist verpasst (${Frist.label(deadline)}). Ohne Bestätigung kann das Büro den Monat in den nächsten Monat verschieben.`));
         } else {
             const when = check?.confirmed_at ? new Date(check.confirmed_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
             const text = {
-                'bestätigt': `Von dir bestätigt am ${when} ✓ – danke. Das Büro erstellt jetzt die Abrechnung.`,
+                'bestätigt': `Tage und Parkbelege erledigt – von dir bestätigt am ${when} ✓. Danke, das Büro erstellt jetzt die Abrechnung.${check?.no_receipts ? ' (Keine Parkbelege: 0 €.)' : ''}`,
                 'rückmeldung': `Bestätigt am ${when} – mit ${feedback.length} ${feedback.length === 1 ? 'Rückmeldung' : 'Rückmeldungen'}. Das Büro prüft sie.`,
                 erledigt: 'Vom Büro geprüft und abgeschlossen ✓',
                 'nächster_monat': `Die Frist war abgelaufen – das Büro hat ${monthLabel(month)} in den nächsten Monat verschoben.${check?.office_note ? ` „${check.office_note}“` : ''}`
@@ -213,7 +244,24 @@
         return button;
     }
 
-    window.PortalCheck = { load, render, notice, dayButton, openFeedback, state: month => states.get(month) || null, candidates };
+    // R133: Direkter Sprung aus einer Erinnerung (portal.html?seite=abrechnung&schritt=tage|belege): den Schritt hervorheben.
+    function focusStep(which) {
+        let tries = 0;
+        const attempt = () => {
+            tries += 1;
+            // Den Monat mit offener Prüfung wählen (meist der Vormonat), dann den Schritt hervorheben.
+            const month = candidates().find(m => { const st = states.get(m); return show(m, st) && (st.check?.status || 'offen') === 'offen'; }) || candidates().find(m => show(m, states.get(m)));
+            const select = document.getElementById('statementMonth');
+            if (month && select && select.value !== month && [...select.options].some(option => option.value === month)) { select.value = month; select.dispatchEvent(new Event('change')); }
+            const node = document.querySelector(`.month-check-step[data-step="${which}"]`) || document.getElementById('monthCheck');
+            if (!node) { if (tries < 12) window.setTimeout(attempt, 500); return; }
+            node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            node.classList.add('is-focus');
+            window.setTimeout(() => node.classList.remove('is-focus'), 6000);
+        };
+        window.setTimeout(attempt, 400);
+    }
+    window.PortalCheck = { load, render, notice, dayButton, openFeedback, focusStep, step: doStep, state: month => states.get(month) || null, candidates };
     // Mit dem Test-Nachbau ist die App schon fertig geladen, bevor dieses Skript läuft – dann jetzt laden; sonst, sobald die App bereit ist.
     const start = () => { if (core()?.profile?.()) load(); };
     if (window.PortalCore) start(); else window.addEventListener('portalcore-ready', start, { once: true });
