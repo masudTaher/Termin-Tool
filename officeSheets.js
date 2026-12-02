@@ -36,7 +36,7 @@
     let dialog = null;
     let busy = false;
 
-    async function loadImage(url) { return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('Das Foto konnte nicht geöffnet werden.')); img.src = url; }); }
+    async function loadImage(url) { return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('Das Foto konnte nicht geöffnet werden. HEIC-Fotos vom iPhone bitte als JPEG senden (Einstellungen → Kamera → Formate → „Maximale Kompatibilität“) oder das Blatt als PDF hochladen.')); img.src = url; }); }
     async function crop(page, box) {
         const image = await loadImage(page.url);
         const sx = Math.max(0, Math.floor(box.x0)), sy = Math.max(0, Math.floor(box.y0));
@@ -59,8 +59,23 @@
         return answer.data;
     }
 
-    async function addPage(file) {
-        const page = { id: uid(), file, blob: null, url: '', width: 0, height: 0, receipts: [], status: 'läuft', person: options.person || '', readPerson: '', readMonth: '', matched: null, error: '' };
+    // Eine Datei kann ein Foto (JPEG/PNG/WebP) oder eine PDF-Datei mit mehreren Seiten sein (R127) – je Seite ein Blatt.
+    async function addFile(file) {
+        if (typeof ReceiptAi !== 'undefined' && ReceiptAi.isPdf(file)) {
+            const probe = { id: uid(), file, status: 'läuft', person: options.person || '', receipts: [], readPerson: '', readMonth: '', matched: null, error: '', url: '', width: 0, height: 0, blob: null, pdf: true };
+            pages.push(probe); render();
+            try {
+                const rendered = await ReceiptAi.pdfPages(file);
+                pages = pages.filter(item => item !== probe);
+                if (!rendered.length) throw new Error('Die PDF-Datei hat keine Seiten.');
+                for (const [index, item] of rendered.entries()) await addPage(new File([item.blob], item.name, { type: 'image/jpeg' }), { label: `${file.name} · Seite ${index + 1}` });
+            } catch (error) { probe.status = 'fertig-fehler'; probe.error = error.message || 'Die PDF-Datei konnte nicht gelesen werden.'; render(); }
+            return;
+        }
+        await addPage(file);
+    }
+    async function addPage(file, extra = {}) {
+        const page = { id: uid(), file, blob: null, url: '', width: 0, height: 0, receipts: [], status: 'läuft', person: options.person || '', readPerson: '', readMonth: '', matched: null, error: '', label: extra.label || '', calls: 0 };
         pages.push(page);
         render();
         try {
@@ -69,7 +84,11 @@
             const image = await loadImage(page.url);
             page.width = image.naturalWidth; page.height = image.naturalHeight;
             renderPage(page);
-            const ai = await readWithAi(page).catch(error => ({ configured: true, error: error.message }));
+            // R127: ganzes Blatt + Kacheln in voller Schärfe (receiptAi.js); ohne das Modul wie bisher nur das ganze Blatt.
+            const ai = typeof ReceiptAi !== 'undefined'
+                ? await ReceiptAi.read(page).catch(error => ({ configured: true, error: error.message }))
+                : await readWithAi(page).catch(error => ({ configured: true, error: error.message }));
+            page.calls = ai.calls || 1;
             if (!ai.configured) { page.status = 'fehler'; page.error = 'Die KI ist auf dem Server nicht eingerichtet (ANTHROPIC_API_KEY). Belege bitte von Hand ergänzen.'; }
             else if (ai.error) { page.status = 'fehler'; page.error = `KI nicht erreichbar (${ai.error}). Du kannst die Belege von Hand ergänzen.`; }
             else {
@@ -81,7 +100,7 @@
                 }
                 page.receipts = [];
                 for (const [index, item] of (ai.receipts || []).entries()) {
-                    const box = item.box ? { x0: item.box[0] * page.width, y0: item.box[1] * page.height, x1: item.box[2] * page.width, y1: item.box[3] * page.height } : null;
+                    const box = item.box && typeof item.box === 'object' && !Array.isArray(item.box) ? item.box : (Array.isArray(item.box) ? { x0: item.box[0] * page.width, y0: item.box[1] * page.height, x1: item.box[2] * page.width, y1: item.box[3] * page.height } : null);
                     const thumb = box ? await crop(page, box).catch(() => null) : null;
                     page.receipts.push({ id: uid(), pos: index + 1, date: item.date || '', amount: item.amount ? Number(item.amount).toFixed(2) : '', place: item.place || '', kind: ['Parken', 'Tanken', 'Sonstiges'].includes(item.kind) ? item.kind : 'Parken', thumb, thumbUrl: thumb ? URL.createObjectURL(thumb) : '' });
                 }
@@ -98,16 +117,16 @@
         render();
     }
     const sumOf = list => list.reduce((total, item) => total + (Number(String(item.amount).replace(',', '.')) || 0), 0);
-    const pageReady = page => page.status !== 'läuft' && page.person.trim() && page.receipts.length && page.receipts.every(item => item.amount && item.date);
+    const pageReady = page => page.status !== 'läuft' && !page.pdf && page.person.trim() && page.receipts.length && page.receipts.every(item => item.amount && item.date);
 
     function renderPage(page) {
         const node = dialog?.querySelector(`[data-page="${page.id}"]`);
         if (!node) return;
         node.dataset.state = page.status;
         const state = node.querySelector('.sheet-page-state');
-        if (page.status === 'läuft') state.textContent = 'Die KI liest das Blatt – Name, alle Belege, Datum und Bruttobetrag …';
+        if (page.status === 'läuft') state.textContent = page.pdf ? 'PDF wird in Seiten zerlegt …' : 'Die KI liest das Blatt – ganz und in Kacheln: Name, alle Belege, Datum und Bruttobetrag …';
         else if (page.status === 'fertig-fehler') state.textContent = page.error;
-        else state.textContent = `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.readMonth && page.readMonth !== monthValue() ? ` · Achtung: auf dem Blatt steht ${monthLabel(page.readMonth)}` : ''}`;
+        else state.textContent = `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.calls > 1 ? ` · ganzes Blatt + ${page.calls - 1} Kacheln gelesen` : ''}${page.readMonth && page.readMonth !== monthValue() ? ` · Achtung: auf dem Blatt steht ${monthLabel(page.readMonth)}` : ''}${!page.receipts.length ? ' – kein Beleg gefunden: Blatt heller/gerader fotografieren oder Belege von Hand ergänzen' : ''}`;
         const read = node.querySelector('.office-sheet-read');
         if (read) read.textContent = page.status === 'läuft' ? '' : page.readPerson ? (page.matched ? `Erkannt: „${page.readPerson}“ → ${page.matched.name}` : `Auf dem Blatt steht „${page.readPerson}“ – bitte unten die Person wählen.`) : (page.status.startsWith('fertig') ? 'Kein Name auf dem Blatt erkannt – bitte unten die Person wählen.' : '');
     }
@@ -123,7 +142,7 @@
             const thumb = el('span', 'sheet-page-thumb');
             if (page.url) { const img = el('img'); img.alt = `Blatt ${index + 1}`; img.src = page.url; thumb.append(img); }
             const text = el('span', 'sheet-page-text');
-            text.append(el('strong', '', `Blatt ${index + 1}`), el('small', 'sheet-page-state', ''), el('small', 'office-sheet-read', ''));
+            text.append(el('strong', '', `Blatt ${index + 1}${page.label ? ` · ${page.label}` : ''}`), el('small', 'sheet-page-state', ''), el('small', 'office-sheet-read', ''));
             const personWrap = el('label', 'sheet-field office-sheet-person');
             personWrap.append(el('span', '', 'Person'));
             const input = el('input'); input.type = 'text'; input.setAttribute('list', 'officeSheetPeople'); input.placeholder = 'Name wählen oder eintippen'; input.maxLength = 80; input.autocomplete = 'off';
@@ -270,8 +289,8 @@
         const close = el('button', 'button-secondary', 'Schließen'); close.type = 'button';
         head.append(title, close);
         const hint = el('p', 'field-hint sheet-hint', options.person
-            ? `Foto oder Scan der Belegblätter von ${options.person} wählen (mehrere auf einmal möglich). Die KI liest alle Belege – du prüfst Datum und Betrag und speicherst.`
-            : `Fotos oder Scans der Belegblätter wählen – gern alle auf einmal. Die KI liest auf jedem Blatt den Namen aus der Kopfzeile und alle Belege und ordnet das Blatt der Person zu. Du prüfst, änderst, wo nötig, und speicherst. ${options.parkingOnly ? 'Hier zählen nur Parkbelege.' : ''}`);
+            ? `Foto, Scan oder PDF der Belegblätter von ${options.person} wählen (mehrere auf einmal möglich). Die KI liest alle Belege – du prüfst Datum und Betrag und speicherst.`
+            : `Fotos, Scans oder eine PDF-Datei der Belegblätter wählen – gern alle auf einmal. Die KI liest auf jedem Blatt den Namen aus der Kopfzeile und alle Belege und ordnet das Blatt der Person zu. Du prüfst, änderst, wo nötig, und speicherst. ${options.parkingOnly ? 'Hier zählen nur Parkbelege.' : ''}`);
         const monthLabelNode = el('label', 'field-label', 'Für welchen Monat?'); monthLabelNode.htmlFor = 'officeSheetMonth';
         const month = el('select'); month.id = 'officeSheetMonth';
         const monthList = options.months || recentMonths();
@@ -283,8 +302,8 @@
         options.people.forEach(item => { const option = el('option'); option.value = item.name; datalist.append(option); });
         const capture = el('div', 'doc-capture sheet-capture office-sheet-capture');
         const pick = el('label', 'button-primary big-button doc-capture-button office-sheet-pick'); pick.htmlFor = 'officeSheetFiles';
-        pick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 15h16"/></svg><span>Fotos der Belegblätter wählen oder aufnehmen</span>';
-        const input = el('input'); input.type = 'file'; input.accept = 'image/*'; input.multiple = true; input.id = 'officeSheetFiles'; input.className = 'visually-hidden';
+        pick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 15h16"/></svg><span>Fotos oder PDF der Belegblätter wählen</span>';
+        const input = el('input'); input.type = 'file'; input.accept = 'image/*,application/pdf,.pdf'; input.multiple = true; input.id = 'officeSheetFiles'; input.className = 'visually-hidden';
         capture.append(pick, input);
         const pagesTitle = el('span', 'field-label', 'Blätter');
         const pageList = el('ul', 'sheet-pages'); pageList.id = 'officeSheetPages';
@@ -303,12 +322,12 @@
         close.addEventListener('click', () => dialog.close());
         dialog.addEventListener('close', () => { pages.forEach(page => { if (page.url) URL.revokeObjectURL(page.url); }); pages = []; dialog.remove(); dialog = null; });
         dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-        input.addEventListener('change', async () => { const files = [...(input.files || [])]; input.value = ''; for (const file of files) await addPage(file); });
+        input.addEventListener('change', async () => { const files = [...(input.files || [])]; input.value = ''; for (const file of files) await addFile(file); });
         submitButton.addEventListener('click', submit);
         dialog.showModal();
         render();
         return dialog;
     }
 
-    window.OfficeSheets = { open, matchPerson, fold, addPage: file => addPage(file), pages: () => pages };
+    window.OfficeSheets = { open, matchPerson, fold, addPage: file => addFile(file), pages: () => pages };
 })();

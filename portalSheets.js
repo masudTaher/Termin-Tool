@@ -63,12 +63,15 @@
             // Ohne KI (kein Schlüssel, kein Netz) liest die App selbst mit Tesseract.
             let result = null;
             page.progress = 0.1; page.mode = 'ki'; renderPageStatus(page);
-            const ai = await readWithAi(page).catch(() => null);
+            // R127: ganzes Blatt + Kacheln in voller Schärfe (receiptAi.js) – kleine Parkscheine werden so sicher gelesen.
+            const ai = typeof ReceiptAi !== 'undefined' ? await ReceiptAi.read(page).catch(() => null) : await readWithAi(page).catch(() => null);
             if (ai && ai.configured && !ai.error) {
                 page.mode = 'ki';
+                page.calls = ai.calls || 1;
                 result = { width: page.width, height: page.height, receipts: ai.receipts.map(item => ({
                     date: item.date || '', amount: item.amount || 0, place: item.place || '', kind: item.kind || 'Parken', note: '',
-                    box: item.box ? { x0: Math.round(item.box[0] * page.width), y0: Math.round(item.box[1] * page.height), x1: Math.round(item.box[2] * page.width), y1: Math.round(item.box[3] * page.height) } : null
+                    box: item.box && !Array.isArray(item.box) ? { x0: Math.round(item.box.x0), y0: Math.round(item.box.y0), x1: Math.round(item.box.x1), y1: Math.round(item.box.y1) }
+                        : item.box ? { x0: Math.round(item.box[0] * page.width), y0: Math.round(item.box[1] * page.height), x1: Math.round(item.box[2] * page.width), y1: Math.round(item.box[3] * page.height) } : null
                 })) };
             } else {
                 page.mode = 'text';
@@ -104,7 +107,7 @@
 
     function renderPageStatus(page) {
         const node = dialog?.querySelector(`[data-page="${page.id}"] .sheet-page-state`);
-        if (node) node.textContent = page.status === 'läuft' ? (page.mode === 'ki' ? 'Die KI liest das Blatt – alle Belege, Datum und Bruttobetrag …' : `Seite wird gelesen … ${Math.round((page.progress || 0) * 100)} %`) : page.status === 'fehler' ? page.error : `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.mode === 'ki' ? ' · mit KI gelesen' : ''}`;
+        if (node) node.textContent = page.status === 'läuft' ? (page.mode === 'ki' ? 'Die KI liest das Blatt – ganz und in Kacheln: alle Belege, Datum und Bruttobetrag …' : `Seite wird gelesen … ${Math.round((page.progress || 0) * 100)} %`) : page.status === 'fehler' ? page.error : `${page.receipts.length} ${page.receipts.length === 1 ? 'Beleg' : 'Belege'} erkannt · zusammen ${money(sumOf(page.receipts))}${page.mode === 'ki' ? (page.calls > 1 ? ` · mit KI gelesen (ganz + ${page.calls - 1} Kacheln)` : ' · mit KI gelesen') : ''}`;
     }
 
     function render() {

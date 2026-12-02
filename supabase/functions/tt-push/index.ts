@@ -565,7 +565,7 @@ Deno.serve(async (req) => {
       const match = image.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
       if (!match) return json({ error: 'Kein Bild erhalten.' }, 400);
       if (match[2].length > 9_000_000) return json({ error: 'Das Bild ist zu groß. Bitte mit der Scanhilfe aufnehmen.' }, 413);
-      const prompt = `Auf dem Foto ist ein weißes DIN-A4-Blatt, auf das ein Dolmetscher mehrere Park- und Tankbelege (Kassenbons, Parkscheine, Kartenbelege) geklebt hat. Finde JEDEN einzelnen Beleg auf dem Blatt und lies ihn aus.
+      const prompt = `Auf dem Foto ist ein weißes DIN-A4-Blatt (oder ein Ausschnitt davon), auf das ein Dolmetscher mehrere Park- und Tankbelege (Kassenbons, Parkscheine, Kartenbelege) geklebt hat. Finde JEDEN einzelnen Beleg auf dem Bild und lies ihn aus – auch am Rand angeschnittene Belege (dann mit dem, was lesbar ist).
 Je Beleg: date = Datum des Belegs (JJJJ-MM-TT; zweistellige Jahre ergänzen; fehlt es, leer), amount = der tatsächlich bezahlte Bruttobetrag in Euro als Zahl (Summe/Gesamt/Total/Betrag/zu zahlen/Brutto – NICHT Netto, NICHT MwSt., NICHT Einzelpreise, NICHT „gegeben“/„Rückgeld“), place = Ort oder Anbieter kurz (z. B. „Parkhaus Uniklinik Bonn“, „APCOA Köln“, „Aral Bonn“), kind = "Parken", "Tanken" oder "Sonstiges", box = [x0,y0,x1,y1] als Anteile der Bildbreite/-höhe (0…1) um den ganzen Beleg, confidence = 0…1.
 Gehören ein Kassenbon und der dazugehörige Kartenbeleg (EC/Kreditkarte) zum selben Bezahlvorgang (gleicher Betrag, gleiches Datum, nebeneinander), zähle ihn nur EINMAL und nimm den Kassenbon. Lass nichts aus, auch kleine, blasse oder schief geklebte Belege. Erfinde nichts: Was du nicht lesen kannst, bleibt leer oder null. Ergänze keine Werte aus anderen Belegen.
 Steht auf dem Blatt eine Kopfzeile (gedruckt oder handschriftlich) mit dem Namen der Dolmetscherin / des Dolmetschers und dem Monat (z. B. „Name: Samir Beispiel“, „Monat: November 2026“ oder „11/2026“), gib sie zurück: person = der Name genau wie geschrieben (ohne „Name:“), month = JJJJ-MM. Fehlt etwas, bleibt es leer.
@@ -580,12 +580,16 @@ Antworte ausschließlich mit JSON: {"person":"","month":"","receipts":[{"date":"
           messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } }, { type: 'text', text: prompt }] }],
         }),
       });
-      if (!response.ok) return json({ configured: true, error: `KI-Dienst antwortet mit ${response.status}` }, 502);
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => '')).slice(0, 300);
+        console.error(`receiptSheet: KI-Dienst ${response.status} ${detail}`);
+        return json({ configured: true, error: `KI-Dienst antwortet mit ${response.status}` }, 502);
+      }
       const body = await response.json();
       const text = (Array.isArray(body?.content) ? body.content : []).filter((block: { type?: string }) => block?.type === 'text').map((block: { text?: string }) => block.text ?? '').join('\n');
       const start = text.indexOf('{'); const end = text.lastIndexOf('}');
       let parsed: { receipts?: unknown[]; notes?: unknown; person?: unknown; month?: unknown } = {};
-      try { parsed = JSON.parse(text.slice(start, end + 1)); } catch (_error) { return json({ configured: true, receipts: [], error: 'Die KI-Antwort war nicht lesbar.' }); }
+      try { parsed = JSON.parse(text.slice(start, end + 1)); } catch (_error) { console.error(`receiptSheet: Antwort nicht lesbar (${text.length} Zeichen): ${text.slice(0, 200)}`); return json({ configured: true, receipts: [], error: 'Die KI-Antwort war nicht lesbar.' }); }
       const num = (value: unknown) => { const n = typeof value === 'number' ? value : Number(String(value ?? '').replace(/[^\d,.-]/g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 && n < 10000 ? Math.round(n * 100) / 100 : null; };
       const frac = (value: unknown) => { const n = Number(value); return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : null; };
       const receipts = (Array.isArray(parsed.receipts) ? parsed.receipts : []).slice(0, 60).map((item) => {
@@ -603,6 +607,7 @@ Antworte ausschließlich mit JSON: {"person":"","month":"","receipts":[{"date":"
         };
       }).filter((item) => item.amount != null || item.date || item.place);
       const total = Math.round(receipts.reduce((sum, item) => sum + (item.amount ?? 0), 0) * 100) / 100;
+      console.log(`receiptSheet: ${receipts.length} Belege, ${total} EUR, Bild ${match[2].length} Zeichen, Person ${parsed.person ? 'ja' : 'nein'}`);
       // R125: Name und Monat aus der Kopfzeile des Blatts (Belegblatt-Vorlage) – das Büro ordnet damit Blätter Personen zu.
       const person = String(parsed.person ?? '').replace(/\s+/g, ' ').replace(/^name\s*:?\s*/i, '').trim().slice(0, 80);
       const sheetMonth = String(parsed.month ?? '').trim();
