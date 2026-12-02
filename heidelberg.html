@@ -12,7 +12,7 @@
    <body data-page="heidelberg">
       <main class="container">
          <div class="page-heading fleet-heading">
-            <div><p class="page-kicker">ONLINE · BUCHHALTUNG</p><h1>Abrechnung Heidelberg</h1><p>Nur Parkbelege – keine Arbeitstage, keine Überstunden. Die Kollegen in Heidelberg kleben ihre Parkbelege auf die Belegblatt-Vorlage (mit Name und Monat), du lädst die Fotos hoch, die KI liest Name und Belege und ordnet alles zu. Am Ende druckst du je Person die Parkbelege-Vorlage und die Liste.</p></div>
+            <div><p class="page-kicker">ONLINE · BUCHHALTUNG</p><h1>Abrechnung Heidelberg</h1><p>Nur Parkbelege – keine Arbeitstage, keine Überstunden. Die Kollegen in Heidelberg kleben ihre Parkbelege auf die Belegblatt-Vorlage (mit Name und Monat), du lädst die Fotos hoch, die KI liest Name und Belege und ordnet alles zu. Am Ende druckst du die Endliste und je Person die Parkbelege-Vorlage.</p></div>
          </div>
          <p id="hdStatus" class="workflow-status" role="status" aria-live="polite" hidden></p>
 
@@ -21,7 +21,7 @@
                <ol class="pay-wizard" id="hdWizard">
                   <li><button type="button" data-hd-tab="people" class="pay-wiz is-active"><span class="pay-wiz-no">1</span><span class="pay-wiz-text"><strong>Monat &amp; Personen</strong><small>Namen pflegen, Vorlagen drucken</small></span><b class="pay-wiz-badge" hidden></b></button></li>
                   <li><button type="button" data-hd-tab="sheets" class="pay-wiz"><span class="pay-wiz-no">2</span><span class="pay-wiz-text"><strong>Belegblätter</strong><small>hochladen, KI liest, prüfen</small></span><b class="pay-wiz-badge" hidden></b></button></li>
-                  <li><button type="button" data-hd-tab="lists" class="pay-wiz"><span class="pay-wiz-no">3</span><span class="pay-wiz-text"><strong>Vorlagen &amp; Liste</strong><small>drucken, Excel</small></span><b class="pay-wiz-badge" hidden></b></button></li>
+                  <li><button type="button" data-hd-tab="lists" class="pay-wiz"><span class="pay-wiz-no">3</span><span class="pay-wiz-text"><strong>Endliste &amp; Vorlagen</strong><small>drucken, Excel</small></span><b class="pay-wiz-badge" hidden></b></button></li>
                </ol>
                <p id="hdSummary" class="pay-todo-summary" role="status" aria-live="polite">Wird geladen …</p>
             </nav>
@@ -62,7 +62,7 @@
 
             <!-- Schritt 3: Vorlagen & Liste -->
             <section class="directory-card pay-panel" data-hd-panel="lists" hidden aria-labelledby="hdStepLists">
-               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 3</p><h2 id="hdStepLists">Parkbelege-Vorlagen und Liste</h2><p>Je Person die Vorlage „Abrechnung Parkgebühren“ mit allen Belegen des Monats, dazu die Liste aller Personen mit Summe – zum Drucken oder als Excel.</p></div></div>
+               <div class="pay-panel-head"><div><p class="page-kicker">SCHRITT 3</p><h2 id="hdStepLists">Endliste und Parkbelege-Vorlagen</h2><p>Die Endliste im selben Schema wie bei den temporären Dolmetschern (Arbeitstage und Salary sind hier 0, Platz für deine Unterschrift) und je Person die Vorlage „Abrechnung Parkgebühren“ mit allen Belegen des Monats – zum Drucken oder als Excel.</p></div></div>
                <p id="hdListsInfo" class="pay-download-info"></p>
                <div class="pay-downloads">
                   <article class="pay-download pay-download-main">
@@ -72,12 +72,12 @@
                   </article>
                   <article class="pay-download">
                      <div class="pay-download-icon" aria-hidden="true">PDF</div>
-                     <div class="pay-download-text"><h3>Liste drucken</h3><p>Alle Personen mit Anzahl der Belege und Parkgebühr – mit Datum, deinem Namen und Platz für die Unterschrift.</p></div>
-                     <div class="pay-download-actions"><button type="button" id="hdPrintList" class="button-secondary">Liste drucken</button></div>
+                     <div class="pay-download-text"><h3>Endliste drucken</h3><p>Alle Personen mit Parkgebühr und Total Amount – dasselbe Schema wie die Endliste der temporären Dolmetscher, mit Datum, deinem Namen und Platz für die Unterschrift.</p></div>
+                     <div class="pay-download-actions"><button type="button" id="hdPrintList" class="button-secondary">Endliste drucken</button></div>
                   </article>
                   <article class="pay-download">
                      <div class="pay-download-icon" aria-hidden="true">XLS</div>
-                     <div class="pay-download-text"><h3>Excel · Liste + Parkbelege-Vorlagen</h3><p>Eine Datei: Blatt „Parkgebühren Heidelberg“ und je Person ein Blatt „Parkbelege“.</p></div>
+                     <div class="pay-download-text"><h3>Excel · Endliste + Parkbelege-Vorlagen</h3><p>Eine Datei: Blatt „Endliste“ (gleicher Aufbau wie bei den temporären Dolmetschern) und je Person ein Blatt „Parkbelege“.</p></div>
                      <div class="pay-download-actions"><button type="button" id="hdExcel" class="button-secondary">Excel herunterladen</button></div>
                   </article>
                </div>

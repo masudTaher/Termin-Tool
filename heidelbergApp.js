@@ -229,10 +229,14 @@
             title,
             el('p', null, 'Dolmetscher/innen Heidelberg · Erstattung von Parkgebühren'),
             el('p', 'print-meta', `Dolmetscher/in: ${row.name}   ·   Monat: ${range.label}   ·   Zeitraum: ${range.period}   ·   Belege: ${own.length}`),
-            printTable(['Nr.', 'Datum', 'Ort / Parkplatz', 'Nachweis', 'Betrag'], own.map((item, index) => [index + 1, Abrechnung.longDate(item.date), item.place, item.proof || 'Parkbeleg', euro(item.amount)]), ['', '', '', 'Gesamtbetrag', euro(row.receiptSum)]),
-            signatureBlock()
+            printTable(['Nr.', 'Datum', 'Ort / Parkplatz', 'Nachweis', 'Betrag'], own.map((item, index) => [index + 1, Abrechnung.longDate(item.date), item.place, item.proof || 'Parkbeleg', euro(item.amount)]), ['', '', '', 'Gesamtbetrag', euro(row.receiptSum)])
+            // R131: Unterschrift nur auf der Endliste – nicht auf jeder Parkbelege-Vorlage.
         ];
     }
+    // R131: Die Endliste hat genau dasselbe Schema wie bei den temporären Dolmetschern (Arbeitstage und Salary sind hier 0).
+    const GROUP = 'Dolmetscher/innen Heidelberg';
+    const endlisteRows = () => rows().map(row => ({ name: row.name, fullName: row.name, workdays: 0, specialCount: 0, specialSum: 0, specialText: '', receiptSum: row.receiptSum, salary: 0, total: row.receiptSum, remark: row.receiptCount ? '' : 'keine Parkbelege',
+        receipts: row.receipts.map(item => ({ date: item.date, place: item.place || '', proof: item.proof || 'Parkbeleg', amount: Number(item.amount) })) }));
     $('hdPrintTemplates').addEventListener('click', () => {
         const active = people.filter(p => p.active !== false);
         if (!active.length) { showToast('Trag zuerst die Personen ein.', 'info'); return; }
@@ -244,30 +248,31 @@
         printSheet(withReceipts.flatMap((row, index) => personSheet(row, index > 0)));
     });
     $('hdPrintList').addEventListener('click', () => {
-        const list = rows();
+        const list = endlisteRows();
         const range = Abrechnung.monthRange(month);
         const total = list.reduce((sum, row) => sum + row.receiptSum, 0);
         printSheet([
-            el('h1', null, 'Parkgebühren · Dolmetscher/innen Heidelberg'),
-            el('p', 'print-meta', `${range.label} · Zeitraum ${range.period} · ${list.length} ${list.length === 1 ? 'Person' : 'Personen'}`),
-            printTable(['Nr.', 'Name', 'Belege', 'Parkgebühr', 'Bemerkung'], list.map((row, index) => [index + 1, row.name, row.receiptCount, euro(row.receiptSum), row.receiptCount ? '' : 'keine Parkbelege']), ['', 'Summe', list.reduce((sum, row) => sum + row.receiptCount, 0), euro(total), '']),
+            el('h1', null, `Endliste · ${GROUP}`),
+            el('p', 'print-meta', `Parkgebühren · ${range.label} · Zeitraum ${range.period} · ${list.length} ${list.length === 1 ? 'Person' : 'Personen'}`),
+            printTable(['Nr.', 'Name of Employee', 'Arbeitstage', 'Sondertage', 'Parkgebühr', 'Salary', 'Total Amount', 'Bemerkung'],
+                list.map((row, index) => [index + 1, row.name, 0, '', euro(row.receiptSum), euro(0), euro(row.total), row.remark]),
+                ['', 'Summe', 0, '', euro(total), euro(0), euro(total), '']),
             signatureBlock()
         ]);
     });
     $('hdExcel').addEventListener('click', async event => {
         const button = event.currentTarget;
-        if (typeof XlsxEndliste === 'undefined' || !XlsxEndliste.buildParking) { showToast('Die Excel-Funktion konnte nicht geladen werden. Seite neu laden.', 'error'); return; }
+        if (typeof XlsxEndliste === 'undefined' || !XlsxEndliste.build) { showToast('Die Excel-Funktion konnte nicht geladen werden. Seite neu laden.', 'error'); return; }
         const range = Abrechnung.monthRange(month);
-        const data = { month, label: range.label, period: range.period, checkDate, bearbeiter: profile?.full_name || '', station: STATION,
-            rows: rows().map(row => ({ name: row.name, receiptSum: row.receiptSum, receipts: row.receipts.map(item => ({ date: item.date, place: item.place || '', proof: item.proof || 'Parkbeleg', amount: Number(item.amount) })) })) };
+        const data = { month, label: range.label, period: range.period, rate: 0, checkDate, bearbeiter: profile?.full_name || '', station: STATION, group: GROUP, rows: endlisteRows() };
         button.disabled = true;
         try {
-            const blob = await XlsxEndliste.buildParking(data);
+            const blob = await XlsxEndliste.build(data);
             const url = URL.createObjectURL(blob);
-            const link = el('a'); link.href = url; link.download = `Parkgebühren Heidelberg ${range.label} (Medical Office Bonn).xlsx`; link.rel = 'noopener';
+            const link = el('a'); link.href = url; link.download = XlsxEndliste.fileName(range.label, 'Heidelberg'); link.rel = 'noopener';
             document.body.append(link); link.click(); link.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-            showToast('Excel heruntergeladen.', 'success');
+            showToast('Excel heruntergeladen – Endliste und Parkbelege-Vorlagen.', 'success');
         } catch (error) { showToast(error.message || 'Die Excel-Datei konnte nicht erstellt werden.', 'error'); }
         finally { button.disabled = false; }
     });

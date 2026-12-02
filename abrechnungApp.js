@@ -1699,8 +1699,8 @@
             title,
             el('p', null, 'Temporäre Dolmetscher/innen · Erstattung von Parkgebühren'),
             el('p', 'print-meta', `Dolmetscher/in: ${row.fullName || row.name}   ·   Monat: ${range.label}   ·   Zeitraum: ${range.period}   ·   Belege: ${own.length}`),
-            printTable(['Nr.', 'Datum', 'Ort / Parkplatz', 'Nachweis', 'Betrag'], own.map((item, index) => [index + 1, Abrechnung.longDate(item.date), item.place, item.proof, euro(item.amount)]), ['', '', '', 'Gesamtbetrag', euro(row.receiptSum)]),
-            signatureBlock()
+            printTable(['Nr.', 'Datum', 'Ort / Parkplatz', 'Nachweis', 'Betrag'], own.map((item, index) => [index + 1, Abrechnung.longDate(item.date), item.place, item.proof, euro(item.amount)]), ['', '', '', 'Gesamtbetrag', euro(row.receiptSum)])
+            // R131: Unterschrift nur auf der Endliste – nicht auf jeder Parkbelege-Vorlage.
         ];
     }
     function printPerson(row) { printSheet(personSheet(row)); }

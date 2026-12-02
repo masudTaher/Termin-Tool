@@ -129,7 +129,7 @@ const XlsxEndliste = (() => {
     // data = { month, label, period, rate, checkDate, bearbeiter, rows: [{ name, fullName, workdays, specialCount, specialSum, specialText, receiptSum, remark, receipts: [{date, place, proof, amount}] }] }
     function endlisteSheet(data) {
         const rows = [];
-        rows.push({ cells: [{ v: `Endliste · Temporäre Dolmetscher/innen · ${data.label}`, s: S.title }], h: 24 });
+        rows.push({ cells: [{ v: `Endliste · ${data.group || 'Temporäre Dolmetscher/innen'} · ${data.label}`, s: S.title }], h: 24 });
         rows.push({ cells: [{ v: `Zeitraum ${data.period} · Arbeitstage, Sondertage und Parkgebühren · ${data.rows.length} ${data.rows.length === 1 ? 'Person' : 'Personen'}`, s: S.sub }] });
         rows.push({ cells: [] });
         rows.push({ cells: [null, { v: 'Tagessatz', s: S.label }, { v: Number(data.rate) || 0, s: S.euro }] });
@@ -160,7 +160,7 @@ const XlsxEndliste = (() => {
         const own = [...(row.receipts || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
         const rows = [];
         rows.push({ cells: [{ v: 'Abrechnung Parkgebühren', s: S.title }], h: 24 });
-        rows.push({ cells: [{ v: `${data.station === 'Heidelberg' ? 'Dolmetscher/innen Heidelberg' : 'Temporäre Dolmetscher/innen'} · Erstattung von Parkgebühren · ${data.label}`, s: S.sub }] });
+        rows.push({ cells: [{ v: `${data.group || (data.station === 'Heidelberg' ? 'Dolmetscher/innen Heidelberg' : 'Temporäre Dolmetscher/innen')} · Erstattung von Parkgebühren · ${data.label}`, s: S.sub }] });
         rows.push({ cells: [] });
         rows.push({ cells: [null, { v: 'Dolmetscher/in:', s: S.label }, { v: row.fullName || row.name, s: 0 }] });
         rows.push({ cells: [null, { v: 'Zeitraum:', s: S.label }, { v: data.period, s: 0 }] });
@@ -171,7 +171,7 @@ const XlsxEndliste = (() => {
         if (!own.length) rows.push({ cells: [{ v: '', s: S.int }, { v: '', s: S.date }, { v: 'Keine Belege', s: S.text }, { v: '', s: S.text }, { v: 0, s: S.euro }] });
         const first = HEAD + 1; const last = HEAD + Math.max(1, own.length);
         rows.push({ cells: [{ v: '', s: S.textSum }, { v: '', s: S.textSum }, { v: '', s: S.textSum }, { v: 'Gesamtbetrag', s: S.textSum }, { f: `SUM(E${first}:E${last})`, s: S.euroSum }] });
-        rows.push(...signature(data.bearbeiter, data.checkDate));
+        // R131: Unterschrift nur auf der Endliste – nicht auf jeder Parkbelege-Vorlage.
         const widths = [5, 15, widthFor([row.fullName || row.name, ...own.map(item => item.place)], 28), widthFor(own.map(item => item.proof), 14), 13];
         return sheetXml({ rows, widths, freeze: HEAD });
     }
@@ -230,7 +230,7 @@ ${sheets.map((sheet, index) => `<Override PartName="/xl/worksheets/sheet${index 
         return zip(entries);
     }
 
-    const fileName = label => `Endliste ${label} (Medical Office Bonn).xlsx`;
+    const fileName = (label, group = '') => `Endliste ${group ? `${group} ` : ''}${label} (Medical Office Bonn).xlsx`;
     return { build, buildParking, fileName, euroText, sheetName, widthFor, endlisteSheet, receiptsSheet, parkingSheet, sheetXml, STYLES };
 })();
 if (typeof module !== 'undefined') module.exports = XlsxEndliste;
