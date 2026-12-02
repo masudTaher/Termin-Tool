@@ -1110,7 +1110,18 @@
                 const fix = el('button', 'link-button state-fix', 'korrigieren');
                 fix.type = 'button';
                 fix.setAttribute('aria-label', `${term} korrigieren`);
-                fix.addEventListener('click', () => { $(field).scrollIntoView({ block: 'center' }); $(field).focus(); });
+                // R124: Die Felder liegen seit R119 im Reiter „Einstellungen“ – erst dorthin wechseln, dann den aktuellen Wert
+                // vorbelegen und den Cursor ins Feld setzen (vorher sprang der Knopf zu einem ausgeblendeten Feld: nichts passierte).
+                fix.addEventListener('click', async () => {
+                    fileTab = 'einstellungen';
+                    await renderFile();
+                    const input = $(field);
+                    if (!input) return;
+                    input.value = term === 'Kilometer' ? (vehicle.mileage ?? '') : (vehicle.parking || '');
+                    input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    input.focus();
+                    if (input.select) input.select();
+                });
                 cell.append(' ', fix);
             }
             if ((term === 'Reifen' || term === 'Für ATU') && swapReady) {
