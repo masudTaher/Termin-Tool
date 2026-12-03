@@ -1995,6 +1995,10 @@ input[type="file"].visually-hidden { width: 1px; height: 1px; padding: 0; border
 /* 44  Portal: Bericht über Termin */
 .report-facts { margin-bottom: 4px; }
 .report-chip.is-sent { background: var(--accent-soft); color: var(--ok); }
+/* R135: Stand je Termin in der Auswahl – Bericht fehlt (betont), kein Bericht nötig (leise) */
+.report-chip.is-due { background: var(--warn-soft); color: var(--warn); }
+.report-chip.is-free { background: var(--surface-2, var(--line)); color: var(--muted); }
+.report-job.is-due { border-color: var(--warn); }
 .report-next { margin: 4px 0 0; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; }
 /* R88: Für wen ist der Bericht – Patient selbst oder Begleitperson */
 .report-for { margin: 4px 0 6px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; }

@@ -1094,14 +1094,21 @@ window.PortalDocs = (function () {
         return date ? `${NEXT_PREFIX}${dayText(date)}${time ? `, ${time} Uhr` : ''}` : '';
     };
 
-    // Zur Wahl stehen die Aufträge der letzten 14 Tage OHNE Bericht (R94): zuerst die abgeschlossenen, dann die von heute, die noch laufen.
-    // Termine, zu denen schon ein Bericht geschrieben ist, stehen hier nicht mehr – ändern geht unter „Unterlagen“ → „Bearbeiten“.
-    // Termine ohne Berichtspflicht (Physiotherapie, Transport, Behörden … – berichtRegeln.js) stehen hier gar nicht erst.
+    // Bericht fällig: abgeschlossener Auftrag der letzten 14 Tage ohne Bericht, zu dem ein Bericht erwartet wird (berichtRegeln.js).
     const noReportNeeded = job => Boolean(window.BerichtRegeln?.noReportExpected(job));
     function reportJobs() {
         const from = core.isoDate(new Date(Date.now() - 14 * 86400000));
         return core.jobs().filter(job => !job.cancelled && job.response !== 'abgesagt' && job.date <= today() && job.date >= from && (jobDone(job) || job.date === today()) && !reportOf(job.id) && !noReportNeeded(job))
             .sort((left, right) => (Number(jobDone(right)) - Number(jobDone(left))) || `${right.date} ${right.time}`.localeCompare(`${left.date} ${left.time}`));
+    }
+    // R135: Zur Wahl stehen – wie beim Eintragen eines Termins – alle eigenen Termine der letzten Wochen, neueste zuerst.
+    // Der Stand steht am Termin: „Bericht fehlt“, „läuft noch“, „Bericht gesendet – ändern“ oder „kein Bericht nötig“ (geht trotzdem).
+    const PICK_DAYS = 60;
+    const PICK_MAX = 60;
+    function pickJobs() {
+        const from = core.isoDate(new Date(Date.now() - PICK_DAYS * 86400000));
+        return core.jobs().filter(job => !job.cancelled && job.response !== 'abgesagt' && job.date <= today() && job.date >= from && !job.storno_at && !['storniert'].includes(job.work_status))
+            .sort((left, right) => `${right.date} ${right.time}`.localeCompare(`${left.date} ${left.time}`)).slice(0, PICK_MAX);
     }
 
     function renderReportPick() {
@@ -1110,12 +1117,15 @@ window.PortalDocs = (function () {
         $('reportPick').hidden = false;
         $('reportForm').hidden = true;
         $('reportManualForm').hidden = true;
-        const jobs = reportJobs();
+        const jobs = pickJobs();
+        const due = new Set(reportJobs().map(job => job.id));
         $('reportNoJobs').hidden = jobs.length > 0;
+        const count = $('reportPickCount');
+        if (count) count.textContent = jobs.length ? (due.size ? `${due.size} ${due.size === 1 ? 'Bericht fehlt' : 'Berichte fehlen'} · ${jobs.length} Termine der letzten ${PICK_DAYS} Tage` : `Kein Bericht offen · ${jobs.length} Termine der letzten ${PICK_DAYS} Tage`) : '';
         $('reportJobList').replaceChildren(...jobs.map(job => {
             const source = sourceOf(job);
             const existing = reportOf(job.id);
-            const card = el('button', 'car-card report-job');
+            const card = el('button', `car-card report-job${due.has(job.id) ? ' is-due' : ''}`);
             card.type = 'button';
             card.dataset.id = job.id;
             const main = el('span', 'car-card-main');
@@ -1123,7 +1133,8 @@ window.PortalDocs = (function () {
                 el('span', '', [job.date === today() ? 'Heute' : shortDay(job.date), source.time ? `${source.time} Uhr` : '', source.doctor].filter(Boolean).join(' · ')));
             const chips = el('span', 'car-card-chips');
             if (source.patientNr) chips.append(el('em', 'chip chip-brand', `Nr. ${source.patientNr}`));
-            chips.append(el('em', `chip report-chip${existing ? ' is-sent' : ''}`, existing ? 'Bericht gesendet – ändern' : jobDone(job) ? 'abgeschlossen' : 'läuft noch'));
+            const state = existing ? ['is-sent', 'Bericht gesendet – ändern'] : due.has(job.id) ? ['is-due', 'Bericht fehlt'] : !jobDone(job) && job.date === today() ? ['', 'läuft noch'] : noReportNeeded(job) ? ['is-free', 'kein Bericht nötig'] : ['', jobDone(job) ? 'abgeschlossen' : 'nicht beendet'];
+            chips.append(el('em', `chip report-chip ${state[0]}`.trim(), state[1]));
             card.append(main, chips, el('span', 'car-card-arrow', '›'));
             card.addEventListener('click', () => openReportFor(job));
             return card;
@@ -1183,10 +1194,8 @@ window.PortalDocs = (function () {
         const direct = reportJobId && core.jobs().find(job => job.id === reportJobId);
         reportJobId = '';
         if (direct) { openReportFor(direct); return; }
+        // R135: Immer die Liste zeigen (wie beim Eintragen eines Termins) – auch wenn nur ein Bericht fehlt.
         renderReportPick();
-        // Genau ein abgeschlossener Termin ohne Bericht: direkt öffnen – das spart einen Tipp.
-        const open = reportJobs().filter(job => jobDone(job));
-        if (open.length === 1 && reportJobs().length === 1) openReportFor(open[0]);
     }
     $('reportOther').addEventListener('click', renderReportPick);
     // R112: Termin nicht in der App – Patient selbst eintippen; war es ein Notfall, mit Uhrzeiten (zählt komplett als Einsatz).

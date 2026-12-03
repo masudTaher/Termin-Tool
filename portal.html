@@ -624,9 +624,10 @@
                <button type="button" class="back-button" data-go="docs">← Zurück</button>
                <h2 id="reportTitle" class="wizard-title">Bericht über Termin</h2>
                <div id="reportPick">
-                  <p class="wizard-hint">Hier stehen deine Termine der letzten 14 Tage, zu denen noch kein Bericht geschrieben ist (ohne Physiotherapie, Transport, Behörden und Ähnliches – dazu ist kein Bericht nötig). Tippe einen an – Patient, Patientennummer und Arzt werden übernommen. Schon geschriebene Berichte änderst du unten in der Liste über „Bearbeiten“.</p>
+                  <p class="wizard-hint">Hier stehen deine Termine der letzten Wochen, neueste zuerst. Tippe einen an – Patient, Patientennummer und Arzt werden übernommen. „Bericht fehlt“ heißt: dazu wird noch ein Bericht erwartet. Zu einem Termin mit „Bericht gesendet“ änderst du den bestehenden Bericht.</p>
+                  <p id="reportPickCount" class="field-hint"></p>
                   <div id="reportJobList" class="car-list"></div>
-                  <p id="reportNoJobs" class="directory-empty" hidden>Zu allen Terminen der letzten 14 Tage ist ein Bericht geschrieben – nichts offen.</p>
+                  <p id="reportNoJobs" class="directory-empty" hidden>In den letzten 60 Tagen steht kein Termin in der App.</p>
                   <!-- R112: Termin nicht in der App (zum Beispiel ein Notfall): Patient selbst eintippen, Notfall mit Uhrzeiten vermerken -->
                   <button type="button" id="reportManualOpen" class="car-card doc-job doc-job-other"><span class="car-card-main"><strong>Termin nicht dabei</strong><span>Patient selbst eintippen – auch für einen Notfall</span></span><span class="car-card-arrow">›</span></button>
                   <form id="reportManualForm" class="fleet-form report-manual" novalidate hidden>

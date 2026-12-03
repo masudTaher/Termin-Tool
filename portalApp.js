@@ -1031,7 +1031,7 @@ if (!window.TerminContact) {
 
     const JOB_SKIP = [/^guten tag,?$/i, /^bitte übernimm den folgenden dolmetschauftrag:?$/i, /^bitte bestätige kurz den erhalt/i];
     // Feldnamen in den Abschnitten „Patientenkontakt“ und „Arzt / Praxis“
-    const JOB_FIELD_LABEL = /^(?:Patientenadresse|Adresse|Telefon|Hinweis|Name)(?:\s|$)/i;
+    const JOB_FIELD_LABEL = /^(?:Patientenadresse|Adresse|Telefon|Hinweis|Name|Fachrichtung|Gebäude \/ Standort|Hinweis zum Weg|Karte)(?:\s|$)/i;   // R135: auch die Zeilen aus dem Ärzteverzeichnis sind eigene Felder
     // Abschnitt „IM TEAM“ des Auftrags (zweite Person): { partner, partnerRole, ownRole, partnerCar, ownCar, phone } oder null.
     function jobTeam(parsed) {
         const section = parsed?.sections.find(item => /^IM TEAM$/.test(item.title));

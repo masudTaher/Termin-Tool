@@ -25,7 +25,13 @@
     const SURE_WORDS = ['automobil', 'autohaus', 'mercedes', 'werkstatt', '\\batu\\b', 't[üu]e?v\\b', 'visite', 'visum', 'visa-?verl', 'flughafen', 'bahnhof', 'beh[öo]e?rde', 'ausl[äa]e?nderamt', 'konsulat', 'botschaft', 'einwohnermelde'];
     const SURE = new RegExp(SURE_WORDS.join('|'), 'i');
     // Begriffe, die in der Bemerkung („Weitere Hinweise“) zählen: etwas abholen oder vorbeibringen, Blutentnahme, Physiotherapie, Visite …
-    const NOTE_WORDS = [...SURE_WORDS, 'abhol', 'abzuholen', 'holt\\s+\\w+\\s+ab', 'vorbei\\s*bring', 'vorbeizubringen', 'bringt\\s+\\w+\\s+vorbei', 'blutentnahme', 'blutabnahme', 'blut\\s*abnehmen',
+    // R135: „abholen“/„vorbeibringen“ zählt nur mit Sache (Belege, Berichte, Rezept, Unterlagen, Befund, Medikamente …) –
+    // „Abholung 08:30 Uhr im Hotel“ ist die Abholzeit des Patienten, dazu gehört ein ganz normaler Bericht.
+    const THINGS = '(?:belege?n?|berichte?n?|rezepte?n?|unterlagen|papiere?n?|befunde?n?|medikamente?n?|atteste?n?|ergebnisse?n?|briefe?n?|dokumente?n?|formulare?n?|bescheinigung(?:en)?|überweisung(?:en)?|röntgenbilder|bilder|\\bcd\\b|proben?)';
+    // „mitbringen“ zählt nicht – Unterlagen zum Termin mitzubringen ist normal.
+    const FETCH = '(?:abholen|abzuholen|abholung|holen|holt|geholt|vorbei\\s*bringen|vorbeizubringen|vorbei\\s*bringt|vorbei\\s*gebracht|hinbringen|hinbringt|abgeben|abzugeben)';
+    const NOTE_WORDS = [...SURE_WORDS, `${THINGS}[^\\n.;,]{0,40}?${FETCH}`, `${FETCH}[^\\n.;,]{0,40}?${THINGS}`, 'nur\\s+(abholen|abholung|vorbeibringen)',
+        'blutentnahme', 'blutabnahme', 'blut\\s*abnehmen',
         'physiotherap', 'physio\\b', 'krankengymnast', '\\bkg-?termin', 'ergotherap', 'lo[gk]op[äa]e?d', 'nur\\s+(rezept|belege?|bericht[e]?|unterlagen|papiere|visite)'];
     const NOTE = new RegExp(NOTE_WORDS.join('|'), 'i');
     const EXAM = /untersuch|sprechstunde|behandl|aufkl[äa]rung|befundbesprech|gespr[äa]ch\s+mit\s+(dem\s+)?arzt|arztgespr[äa]ch|\bop\b|operation|eingriff|\bmrt\b|\bct\b|r[öo]ntgen|sonograph|ultraschall|endoskop|biopsie|termin\s+beim\s+arzt/i;
