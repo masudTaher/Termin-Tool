@@ -3699,6 +3699,8 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .month-check-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .month-check-step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 12px; background: var(--surface); }
 .month-check-step[data-done="ja"] .month-check-no { background: var(--ok); color: #fff; }
+/* R136: Schritt, der noch nicht dran ist (Parkbelege, bis das Büro die Runde schickt) */
+.month-check-step[data-locked="ja"] { opacity: .62; border: 1px dashed var(--line-strong); background: transparent; }
 .month-check-no { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--line); font-size: .9rem; font-weight: 800; }
 .month-check-step strong { display: block; }
 .month-check-step small { display: block; margin-top: 2px; color: var(--muted); }

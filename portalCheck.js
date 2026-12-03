@@ -54,6 +54,8 @@
             const status = state.check?.status || 'offen';
             if (status !== 'offen') continue;
             const count = Frist.countdown(deadlineOf(month, state));
+            // R136: Die Parkbelege sind ein eigener Schritt – erst wenn das Büro ihn schickt, gibt es dazu einen Hinweis.
+            if (daysDone(state) && !state.receipts_sent_at) continue;
             const what = !daysDone(state) ? 'Arbeitstage bestätigen' : 'Parkbelege: Belegblatt scannen oder „Keine Parkbelege“';
             return { month, text: count.over ? `Abrechnung ${monthLabel(month)}: ${what} – Frist abgelaufen, bitte jetzt` : `Abrechnung ${monthLabel(month)}: ${what} – ${count.text}` };
         }
@@ -147,9 +149,12 @@
         card.id = 'monthCheck';
         const head = el('div', 'month-check-head');
         head.append(el('h3', null, `Monatsprüfung ${monthLabel(month)}`));
-        if (status === 'offen') { const counter = el('span', 'month-check-counter', count.over ? `Frist abgelaufen · ${count.text}` : count.text); counter.dataset.state = count.over ? 'over' : (count.ms < 86400000 ? 'soon' : 'ok'); counter.id = 'monthCheckCounter'; head.append(counter); }
+        // R136: Zwei getrennte Runden – Parkbelege erst, wenn das Büro diesen Schritt geschickt hat (oder er schon erledigt ist).
+        const receiptsRound = Boolean(state.receipts_sent_at) || receiptsDone(state);
+        const waiting = status === 'offen' && daysDone(state) && !receiptsRound;
+        if (status === 'offen' && !waiting) { const counter = el('span', 'month-check-counter', count.over ? `Frist abgelaufen · ${count.text}` : count.text); counter.dataset.state = count.over ? 'over' : (count.ms < 86400000 ? 'soon' : 'ok'); counter.id = 'monthCheckCounter'; head.append(counter); }
         card.append(head);
-        if (status === 'offen') card.append(el('p', 'month-check-deadline', `Bitte bis ${Frist.label(deadline)} prüfen und bestätigen. ${Frist.RULE}`));
+        if (status === 'offen' && !waiting) card.append(el('p', 'month-check-deadline', `Bitte bis ${Frist.label(deadline)} prüfen und bestätigen. ${Frist.RULE}`));
 
         if (status === 'offen') {
             const steps = el('ol', 'month-check-steps');
@@ -168,7 +173,7 @@
             const confirmDays = el('button', 'button-primary big-button', feedback.length ? `Rest stimmt – Tage bestätigen (${feedback.length} ${feedback.length === 1 ? 'Rückmeldung' : 'Rückmeldungen'})` : 'Meine Tage stimmen – bestätigen'); confirmDays.type = 'button'; confirmDays.id = 'monthCheckDays';
             confirmDays.addEventListener('click', async () => {
                 confirmDays.disabled = true;
-                if (await doStep(month, 'tage')) { core().toast('Danke – deine Arbeitstage sind bestätigt. Jetzt noch die Parkbelege.', 'success'); core().refreshStatement?.(); core().refreshHome?.(); }
+                if (await doStep(month, 'tage')) { core().toast(receiptsRound ? 'Danke – deine Arbeitstage sind bestätigt. Jetzt noch die Parkbelege.' : 'Danke – deine Arbeitstage sind bestätigt. Die Parkbelege-Prüfung schickt dir das Büro separat.', 'success'); core().refreshStatement?.(); core().refreshHome?.(); }
                 confirmDays.disabled = false;
             });
             steps.append(step(1, d1, 'Arbeitstage bestätigen', d1 ? `Bestätigt am ${new Date(check.days_confirmed_at || check.confirmed_at).toLocaleDateString('de-DE')} ✓` : 'Unten stehen deine Tage des Monats. Fehlt einer, war einer ein Sondertag oder stimmt etwas nicht? Dann beim Tag auf „Stimmt nicht“ tippen – sonst hier bestätigen.', d1 ? null : wrong, d1 ? null : confirmDays));
@@ -190,11 +195,18 @@
             const undo = el('button', 'button-quiet', check?.no_receipts ? 'Doch Belege – zurück' : 'Noch einen Beleg nachreichen'); undo.type = 'button'; undo.id = 'monthCheckUndo';
             undo.addEventListener('click', async () => { if (await doStep(month, 'belege_zurueck')) { core().refreshStatement?.(); if (!check?.no_receipts && window.PortalSheets) PortalSheets.open(); } });
             const handed = state.sheets > 0 ? `${state.receipts} ${state.receipts === 1 ? 'Beleg' : 'Belege'} auf ${state.sheets} ${state.sheets === 1 ? 'Seite' : 'Seiten'}` : `${state.receipts} ${state.receipts === 1 ? 'Beleg' : 'Belege'}`;
-            steps.append(step(2, d2, 'Parkbelege', d2 ? (check?.no_receipts ? 'Keine Parkbelege in diesem Monat (0 €) ✓' : `${handed} eingereicht ✓`) : hasReceipts ? `${handed} eingereicht. Alles drin? Dann „fertig“.` : 'Alle Park- und Tankbelege des Monats auf weißes Papier kleben und einmal scannen – oder „Keine Parkbelege“, wenn du keine hast.', d2 ? undo : scan, d2 ? null : (hasReceipts ? allIn : none), d2 || !hasReceipts ? null : none));
+            if (receiptsRound) {
+                steps.append(step(2, d2, 'Parkbelege', d2 ? (check?.no_receipts ? 'Keine Parkbelege in diesem Monat (0 €) ✓' : `${handed} eingereicht ✓`) : hasReceipts ? `${handed} eingereicht. Alles drin? Dann „fertig“.` : 'Alle Park- und Tankbelege des Monats auf weißes Papier kleben und einmal scannen – oder „Keine Parkbelege“, wenn du keine hast.', d2 ? undo : scan, d2 ? null : (hasReceipts ? allIn : none), d2 || !hasReceipts ? null : none));
+            } else {
+                // Noch nicht dran: Das Büro schickt die Parkbelege-Prüfung als eigene Anfrage.
+                const locked = step(2, false, 'Parkbelege', `Kommt als eigener Schritt: Das Büro schickt dir die Parkbelege-Prüfung separat – dann scannst du dein Belegblatt oder tippst „Keine Parkbelege“.${hasReceipts ? ` (${handed} hast du schon eingereicht.)` : ''}`);
+                locked.dataset.locked = 'ja';
+                steps.append(locked);
+            }
             // 3 · Fertig
-            steps.append(step(3, false, 'Fertig', d1 && d2 ? 'Beides erledigt – dein Monat ist bestätigt.' : count.over ? 'Die Frist ist abgelaufen – bitte beide Schritte trotzdem jetzt erledigen. Das Büro entscheidet, ob der Monat noch aufgenommen wird.' : 'Sobald Tage und Parkbelege erledigt sind, ist dein Monat bestätigt – du musst nichts mehr tun.'));
+            steps.append(step(3, false, 'Fertig', d1 && d2 ? 'Beides erledigt – dein Monat ist bestätigt.' : waiting ? 'Tage bestätigt ✓ – du musst gerade nichts tun. Es geht weiter, sobald das Büro die Parkbelege-Prüfung schickt.' : count.over ? `Die Frist ist abgelaufen – bitte ${receiptsRound ? 'beide Schritte' : 'die Tage'} trotzdem jetzt bestätigen. Das Büro entscheidet, ob der Monat noch aufgenommen wird.` : receiptsRound ? 'Sobald Tage und Parkbelege erledigt sind, ist dein Monat bestätigt – du musst nichts mehr tun.' : 'Jetzt nur die Arbeitstage bestätigen. Die Parkbelege kommen als eigener Schritt später.'));
             card.append(steps);
-            if (count.over) card.append(el('p', 'month-check-late', `Frist verpasst (${Frist.label(deadline)}). Ohne Bestätigung kann das Büro den Monat in den nächsten Monat verschieben.`));
+            if (count.over && !waiting) card.append(el('p', 'month-check-late', `Frist verpasst (${Frist.label(deadline)}). Ohne Bestätigung kann das Büro den Monat in den nächsten Monat verschieben.`));
         } else {
             const when = check?.confirmed_at ? new Date(check.confirmed_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
             const text = {
