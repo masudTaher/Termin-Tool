@@ -231,7 +231,38 @@ ${sheets.map((sheet, index) => `<Override PartName="/xl/worksheets/sheet${index 
         return zip(entries);
     }
 
+    // ---------- R139: Arbeitstage-Liste ohne Parkgebühren (Zwischenstand für die Buchhaltung) ----------
+    function daysSheet(data) {
+        const rows = [];
+        rows.push({ cells: [{ v: `Arbeitstage-Liste · Temporäre Dolmetscher/innen · ${data.label}`, s: S.title }], h: 24 });
+        rows.push({ cells: [{ v: `Zeitraum ${data.period} · Arbeitstage und Sondertage ohne Parkgebühren (Zwischenstand) · ${data.rows.length} ${data.rows.length === 1 ? 'Person' : 'Personen'}`, s: S.sub }] });
+        rows.push({ cells: [] });
+        rows.push({ cells: [null, { v: 'Tagessatz', s: S.label }, { v: Number(data.rate) || 0, s: S.euro }] });
+        rows.push({ cells: [] });
+        const HEAD = 6;
+        rows.push({ cells: ['Nr.', 'Name of Employee', 'Arbeitstage', 'Sondertage (Anzahl)', 'Sondertage (Betrag)', 'Salary', 'Sondertage (Datum · Betrag)', 'Tage bestätigt', 'Bemerkung'].map(v => ({ v, s: S.head })), h: 40 });
+        data.rows.forEach((row, index) => {
+            const r = HEAD + 1 + index;
+            rows.push({ cells: [
+                { v: index + 1, s: S.int }, { v: row.fullName || row.name, s: S.text }, { v: row.workdays ?? 0, s: S.int }, { v: row.specialCount || 0, s: S.int },
+                { v: Number(row.specialSum) || 0, s: S.euro }, { f: `(C${r}-D${r})*$C$4+E${r}`, s: S.euro },
+                { v: row.specialText || '', s: S.text }, { v: row.daysConfirmed || '', s: S.text }, { v: row.remark || '', s: S.text }
+            ] });
+        });
+        const first = HEAD + 1; const last = HEAD + Math.max(1, data.rows.length);
+        if (!data.rows.length) rows.push({ cells: [{ v: '', s: S.int }, { v: 'Niemand in diesem Monat', s: S.text }, { v: 0, s: S.int }, { v: 0, s: S.int }, { v: 0, s: S.euro }, { f: '0', s: S.euro }, { v: '', s: S.text }, { v: '', s: S.text }, { v: '', s: S.text }] });
+        const sum = column => ({ f: `SUM(${column}${first}:${column}${last})`, s: column === 'C' || column === 'D' ? S.intSum : S.euroSum });
+        rows.push({ cells: [{ v: '', s: S.textSum }, { v: 'Summe', s: S.textSum }, sum('C'), sum('D'), sum('E'), sum('F'), { v: '', s: S.textSum }, { v: '', s: S.textSum }, { v: '', s: S.textSum }] });
+        rows.push(...signature(data.bearbeiter, data.checkDate));
+        const names = data.rows.map(row => row.fullName || row.name);
+        const widths = [5, widthFor(names, 20), 12, 12, 13, 13, widthFor(data.rows.map(row => row.specialText), 18, 44), 16, widthFor(data.rows.map(row => row.remark), 18, 50)];
+        return sheetXml({ rows, widths, freeze: HEAD, landscape: true });
+    }
+    async function buildDays(data) {
+        return workbook([{ name: 'Arbeitstage', xml: daysSheet(data) }], `Arbeitstage ${data.label}`);
+    }
+    const daysFileName = label => `Arbeitstage ${label} (Medical Office Bonn).xlsx`;
     const fileName = (label, group = '') => `Endliste ${group ? `${group} ` : ''}${label} (Medical Office Bonn).xlsx`;
-    return { build, buildParking, fileName, euroText, sheetName, widthFor, endlisteSheet, receiptsSheet, parkingSheet, sheetXml, STYLES };
+    return { build, buildParking, buildDays, fileName, daysFileName, euroText, sheetName, widthFor, endlisteSheet, receiptsSheet, parkingSheet, sheetXml, STYLES };
 })();
 if (typeof module !== 'undefined') module.exports = XlsxEndliste;

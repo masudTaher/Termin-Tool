@@ -68,6 +68,13 @@
                <div id="payrollBody" class="pay-list"></div>
                <div id="payrollFoot" class="pay-foot"></div>
                <p id="payrollHidden" class="payroll-hidden" hidden></p>
+               <!-- R139: Arbeitstage schon jetzt vom Büro bestätigen und die Arbeitstage-Liste (ohne Parkgebühren) für die Buchhaltung -->
+               <section class="pay-days-box" id="payDaysBox" aria-labelledby="payDaysTitle">
+                  <h3 id="payDaysTitle" class="pay-sub-title">Arbeitstage-Liste für die Buchhaltung (ohne Parkgebühren)</h3>
+                  <p class="field-hint">Die Arbeitstage kannst du hier schon bestätigen – je Person über „Tage bestätigen (Büro)“ oder alle offenen auf einmal. Die Liste enthält Arbeitstage, Sondertage und Salary; die Parkgebühren kommen später mit der kompletten Endliste in Schritt 6.</p>
+                  <p id="payDaysState" class="pay-download-info"></p>
+                  <div class="pay-check-actions" id="payDaysActions"></div>
+               </section>
                <form id="addPersonForm" class="directory-input-row payroll-add"><input id="addPersonName" type="text" list="payrollNames" maxlength="100" placeholder="Person hinzufügen (Name wie auf dem Tagesblatt)" required><button type="submit" class="button-secondary">Hinzufügen</button><button type="button" id="copyNames" class="button-secondary" title="Alle Namen dieser Liste als Vorschläge für das Zuweisen im Live-Tracking speichern">Namen in Dolmetscherliste übernehmen</button></form>
             </section>
 

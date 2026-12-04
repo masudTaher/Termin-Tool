@@ -3828,6 +3828,14 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .pay-stage-list li > span:first-child { flex: 1 1 180px; }
 .pay-office-confirm { white-space: nowrap; }
 .pay-office-bulk { margin-top: 10px; }
+/* R139: Arbeitstage-Liste in Schritt 2 */
+.pay-days-box { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.pay-days-box .pay-sub-title { margin-top: 0; }
+.pay-days-line[data-state="ok"] { color: var(--ok); }
+.pay-days-line[data-state="offen"] { color: var(--warn); }
+.pay-days-chip { display: block; color: var(--ok); font-weight: 600; }
+.pay-days-chip.is-open { color: var(--warn); }
+.pay-quick { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 4px 14px 8px; font-size: .84rem; color: var(--muted); border-top: 1px dashed var(--line); }
 .pay-stage-list li small { display: block; color: var(--muted); }
 .pay-stage-empty { color: var(--muted); border-style: dashed !important; }
 .pay-close-box { display: grid; gap: 14px; margin: 14px 0 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--brand-soft); }

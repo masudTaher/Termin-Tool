@@ -165,6 +165,7 @@
         document.querySelectorAll('[data-payroll-panel]').forEach(panel => { panel.hidden = panel.dataset.payrollPanel !== tab; });
         renderTodo();
         renderLists();
+        renderDaysList();
         renderList();
         renderSpecial();
         renderReceipts();
@@ -802,6 +803,21 @@
         portalField.append(el('span', null, 'Portal-Konto'), account, state);
         if (row.statement?.response === 'einwand') portalField.append(el('small', 'payroll-sub payroll-objection', `„${row.statement.response_note}“`));
         if (row.changedSince) portalField.append(el('small', 'payroll-sub payroll-changed', 'Seit dem Senden haben sich die Zahlen geändert – mit „Neu senden“ bekommt die Person den neuen Stand.'));
+        // R139: Arbeitstage dieser Person – schon hier vom Büro bestätigen (ohne auf die Person zu warten).
+        if (row.profileId && !['erledigt', 'nächster_monat'].includes(row.check?.status || '')) {
+            const daysLine = el('small', 'payroll-sub pay-days-line');
+            if (stageDone(row, 'tage')) {
+                daysLine.textContent = `Arbeitstage bestätigt ${stampShort(row.check?.days_confirmed_at || row.check?.confirmed_at)}${byOffice(row, 'tage') ? ` vom Büro (${byOffice(row, 'tage')})` : ' von der Person'} ✓`;
+                daysLine.dataset.state = 'ok';
+            } else {
+                daysLine.textContent = 'Arbeitstage noch nicht bestätigt';
+                daysLine.dataset.state = 'offen';
+                const office = el('button', 'button-quiet pay-office-confirm', 'Tage bestätigen (Büro)'); office.type = 'button';
+                office.addEventListener('click', event => { event.stopPropagation(); officeStep([row], 'tage', event.currentTarget); });
+                daysLine.append(' ', office);
+            }
+            portalField.append(daysLine);
+        }
         // R117: Monatsprüfung dieser Person – Stand und Rückmeldungen je Tag.
         if (row.check) {
             const feedback = Array.isArray(row.check.feedback) ? row.check.feedback : [];
@@ -1246,6 +1262,10 @@
             const stateCell = el('span', 'pay-cell pay-state');
             stateCell.append(state);
             if (row.changedSince) stateCell.append(el('small', 'payroll-sub payroll-changed', 'geändert seit dem Senden'));
+            // R139: Stand der Arbeitstage-Bestätigung direkt in der Zeile
+            const daysOpen = row.profileId && !stageDone(row, 'tage') && !['erledigt', 'nächster_monat'].includes(row.check?.status || '');
+            if (row.profileId && stageDone(row, 'tage')) stateCell.append(el('small', 'payroll-sub pay-days-chip', `Tage ✓ ${stampShort(row.check?.days_confirmed_at || row.check?.confirmed_at)}${byOffice(row, 'tage') ? ' (Büro)' : ''}`));
+            else if (daysOpen) stateCell.append(el('small', 'payroll-sub pay-days-chip is-open', 'Tage noch offen'));
             head.append(el('span', 'pay-chevron'), who,
                 cell('Arbeitstage', row.workdays == null ? '–' : String(row.workdays), 'pay-days-count'),
                 cell('Sondertage', row.specialText || '–', 'pay-special'),
@@ -1255,6 +1275,14 @@
                 stateCell);
             head.addEventListener('click', () => { openPerson = open ? '' : id; renderList(); if (!open) document.querySelector(`.pay-person[data-person="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
             card.append(head);
+            if (daysOpen) {
+                // Schnellweg ohne Aufklappen: Arbeitstage vom Büro bestätigen
+                const quick = el('div', 'pay-quick');
+                const office = el('button', 'button-quiet pay-office-confirm', 'Tage bestätigen (Büro)'); office.type = 'button';
+                office.addEventListener('click', event => { event.stopPropagation(); officeStep([row], 'tage', event.currentTarget); });
+                quick.append(el('span', null, 'Arbeitstage noch nicht bestätigt – ohne auf die Person zu warten:'), office);
+                card.append(quick);
+            }
             if (open) card.append(personDetail(row));
             body.append(card);
         });
@@ -1625,6 +1653,61 @@
         return { month, label: range.label, period: range.period, rate, checkDate, bearbeiter: profile?.full_name || '',
             rows: result.rows.map(row => ({ name: row.name, fullName: row.fullName || '', workdays: row.workdays, specialCount: row.specialCount, specialSum: row.specialSum, specialText: row.specialText || '', receiptSum: row.receiptSum, remark: row.remark || '',
                 receipts: (row.receipts || []).map(item => ({ date: item.date, place: item.place || '', proof: item.proof || 'Parkbeleg', amount: Number(item.amount) })) })) };
+    }
+    // R139: Arbeitstage-Liste (ohne Parkgebühren) – Stand der Tage-Bestätigung, Sammel-Bestätigung, Drucken und Excel.
+    const daysConfirmedText = row => !row.profileId ? 'ohne Konto' : stageDone(row, 'tage') ? `${stampShort(row.check?.days_confirmed_at || row.check?.confirmed_at)}${byOffice(row, 'tage') ? ' (Büro)' : ''}` : 'offen';
+    function daysData() {
+        const range = Abrechnung.monthRange(month);
+        return { month, label: range.label, period: range.period, rate, checkDate, bearbeiter: profile?.full_name || '',
+            rows: result.rows.map(row => ({ name: row.name, fullName: row.fullName || '', workdays: row.workdays, specialCount: row.specialCount, specialSum: row.specialSum, specialText: row.specialText || '', salary: row.salary, remark: row.remark || '', daysConfirmed: daysConfirmedText(row) })) };
+    }
+    function renderDaysList() {
+        const box = $('payDaysBox');
+        if (!box) return;
+        const rows = result.rows;
+        const withAccount = rows.filter(row => row.profileId);
+        const done = withAccount.filter(row => stageDone(row, 'tage'));
+        const open = withAccount.filter(row => !stageDone(row, 'tage') && row.check?.status !== 'nächster_monat');
+        const office = done.filter(row => byOffice(row, 'tage')).length;
+        const state = $('payDaysState');
+        state.textContent = !rows.length ? 'Für diesen Monat steht niemand in der Liste.'
+            : `Arbeitstage bestätigt: ${done.length} von ${withAccount.length}${office ? ` (${office} vom Büro)` : ''}${open.length ? ` · noch offen: ${open.map(row => row.name).join(', ')}` : ' · alle bestätigt ✓'}${rows.length > withAccount.length ? ` · ${rows.length - withAccount.length} ohne Portal-Konto (gelten als geprüft)` : ''}`;
+        state.dataset.state = !rows.length ? 'warn' : open.length ? 'warn' : 'ok';
+        const actions = $('payDaysActions');
+        actions.replaceChildren();
+        if (open.length) {
+            const bulk = el('button', 'button-secondary', `Alle offenen Tage vom Büro bestätigen (${open.length})`); bulk.type = 'button'; bulk.id = 'payDaysOfficeAll';
+            bulk.addEventListener('click', event => officeStep(open, 'tage', event.currentTarget));
+            actions.append(bulk);
+        }
+        const print = el('button', 'button-primary', 'Arbeitstage-Liste drucken'); print.type = 'button'; print.id = 'payDaysPrint'; print.disabled = !rows.length;
+        print.addEventListener('click', () => {
+            const range = Abrechnung.monthRange(month);
+            printSheet([
+                el('h1', null, 'Arbeitstage-Liste · Temporäre Dolmetscher/innen'),
+                el('p', 'print-meta', `Arbeitstage und Sondertage ohne Parkgebühren (Zwischenstand für die Buchhaltung) · ${range.label} · Zeitraum ${range.period} · Tagessatz ${euro(rate)} · ${rows.length} ${rows.length === 1 ? 'Person' : 'Personen'}`),
+                printTable(['Nr.', 'Name of Employee', 'Arbeitstage', 'Sondertage', 'Salary', 'Tage bestätigt', 'Bemerkung'],
+                    rows.map((row, index) => [index + 1, row.fullName || row.name, row.workdays ?? '–', row.specialText || '', row.salary == null ? '–' : euro(row.salary), daysConfirmedText(row), row.remark || '']),
+                    ['', 'Summe', rows.reduce((sum, row) => sum + (row.workdays || 0), 0), '', euro(result.totals.salary), '', '']),
+                signatureBlock()
+            ]);
+        });
+        const excel = el('button', 'button-secondary', 'Excel (nur Arbeitstage)'); excel.type = 'button'; excel.id = 'payDaysExcel'; excel.disabled = !rows.length;
+        excel.addEventListener('click', async () => {
+            if (typeof XlsxEndliste === 'undefined' || !XlsxEndliste.buildDays) { showToast('Die Excel-Datei kann gerade nicht erstellt werden.', 'error'); return; }
+            excel.disabled = true;
+            try {
+                const data = daysData();
+                const blob = await XlsxEndliste.buildDays(data);
+                const url = URL.createObjectURL(blob);
+                const link = el('a'); link.href = url; link.download = XlsxEndliste.daysFileName(data.label); link.rel = 'noopener';
+                document.body.append(link); link.click(); link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+                showToast(`${XlsxEndliste.daysFileName(data.label)} heruntergeladen – Arbeitstage ohne Parkgebühren.`, 'success');
+            } catch (error) { showToast(`Excel konnte nicht erstellt werden: ${error.message}`, 'error'); }
+            excel.disabled = false;
+        });
+        actions.append(print, excel);
     }
     function renderLists() {
         const gate = $('payrollListsGate');
