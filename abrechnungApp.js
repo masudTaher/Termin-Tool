@@ -1662,8 +1662,19 @@
             rows: result.rows.map(row => ({ name: row.name, fullName: row.fullName || '', workdays: row.workdays, specialCount: row.specialCount, specialSum: row.specialSum, specialText: row.specialText || '', salary: row.salary, remark: row.remark || '', daysConfirmed: daysConfirmedText(row) })) };
     }
     function renderDaysList() {
-        const box = $('payDaysBox');
-        if (!box) return;
+        let box = $('payDaysBox');
+        if (!box) {
+            // Falls die Seite noch alt zwischengespeichert ist: den Kasten oben in Schritt 2 selbst anlegen.
+            const todo = $('todoDays');
+            if (!todo) return;
+            box = el('section', 'pay-days-box'); box.id = 'payDaysBox';
+            box.append(el('h3', 'pay-sub-title', 'Arbeitstage-Liste für die Buchhaltung (ohne Parkgebühren)'),
+                el('p', 'field-hint', 'Die Arbeitstage kannst du hier schon bestätigen – je Person über „Tage bestätigen (Büro)“ oder alle offenen auf einmal. Die Liste enthält Arbeitstage, Sondertage und Salary; die Parkgebühren kommen später mit der kompletten Endliste in Schritt 6.'));
+            const state = el('p', 'pay-download-info'); state.id = 'payDaysState';
+            const actions = el('div', 'pay-check-actions'); actions.id = 'payDaysActions';
+            box.append(state, actions);
+            todo.after(box);
+        }
         const rows = result.rows;
         const withAccount = rows.filter(row => row.profileId);
         const done = withAccount.filter(row => stageDone(row, 'tage'));

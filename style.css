@@ -3829,7 +3829,7 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .pay-office-confirm { white-space: nowrap; }
 .pay-office-bulk { margin-top: 10px; }
 /* R139: Arbeitstage-Liste in Schritt 2 */
-.pay-days-box { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.pay-days-box { margin: 4px 0 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
 .pay-days-box .pay-sub-title { margin-top: 0; }
 .pay-days-line[data-state="ok"] { color: var(--ok); }
 .pay-days-line[data-state="offen"] { color: var(--warn); }
