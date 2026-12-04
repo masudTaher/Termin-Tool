@@ -176,7 +176,7 @@
                 if (await doStep(month, 'tage')) { core().toast(receiptsRound ? 'Danke – deine Arbeitstage sind bestätigt. Jetzt noch die Parkbelege.' : 'Danke – deine Arbeitstage sind bestätigt. Die Parkbelege-Prüfung schickt dir das Büro separat.', 'success'); core().refreshStatement?.(); core().refreshHome?.(); }
                 confirmDays.disabled = false;
             });
-            steps.append(step(1, d1, 'Arbeitstage bestätigen', d1 ? `Bestätigt am ${new Date(check.days_confirmed_at || check.confirmed_at).toLocaleDateString('de-DE')} ✓` : 'Unten stehen deine Tage des Monats. Fehlt einer, war einer ein Sondertag oder stimmt etwas nicht? Dann beim Tag auf „Stimmt nicht“ tippen – sonst hier bestätigen.', d1 ? null : wrong, d1 ? null : confirmDays));
+            steps.append(step(1, d1, 'Arbeitstage bestätigen', d1 ? `Bestätigt am ${new Date(check.days_confirmed_at || check.confirmed_at).toLocaleDateString('de-DE')}${check?.days_confirmed_by ? ' vom Büro' : ''} ✓` : 'Unten stehen deine Tage des Monats. Fehlt einer, war einer ein Sondertag oder stimmt etwas nicht? Dann beim Tag auf „Stimmt nicht“ tippen – sonst hier bestätigen.', d1 ? null : wrong, d1 ? null : confirmDays));
             // 2 · Parkbelege: Belegblatt scannen oder „Keine Parkbelege“
             const d2 = receiptsDone(state);
             const hasReceipts = state.sheets > 0 || state.receipts > 0;
@@ -196,7 +196,7 @@
             undo.addEventListener('click', async () => { if (await doStep(month, 'belege_zurueck')) { core().refreshStatement?.(); if (!check?.no_receipts && window.PortalSheets) PortalSheets.open(); } });
             const handed = state.sheets > 0 ? `${state.receipts} ${state.receipts === 1 ? 'Beleg' : 'Belege'} auf ${state.sheets} ${state.sheets === 1 ? 'Seite' : 'Seiten'}` : `${state.receipts} ${state.receipts === 1 ? 'Beleg' : 'Belege'}`;
             if (receiptsRound) {
-                steps.append(step(2, d2, 'Parkbelege', d2 ? (check?.no_receipts ? 'Keine Parkbelege in diesem Monat (0 €) ✓' : `${handed} eingereicht ✓`) : hasReceipts ? `${handed} eingereicht. Alles drin? Dann „fertig“.` : 'Alle Park- und Tankbelege des Monats auf weißes Papier kleben und einmal scannen – oder „Keine Parkbelege“, wenn du keine hast.', d2 ? undo : scan, d2 ? null : (hasReceipts ? allIn : none), d2 || !hasReceipts ? null : none));
+                steps.append(step(2, d2, 'Parkbelege', d2 ? (check?.no_receipts ? `Keine Parkbelege in diesem Monat (0 €)${check?.receipts_done_by ? ' – vom Büro eingetragen' : ''} ✓` : `${handed} eingereicht${check?.receipts_done_by ? ' – vom Büro bestätigt' : ''} ✓`) : hasReceipts ? `${handed} eingereicht. Alles drin? Dann „fertig“.` : 'Alle Park- und Tankbelege des Monats auf weißes Papier kleben und einmal scannen – oder „Keine Parkbelege“, wenn du keine hast.', d2 ? undo : scan, d2 ? null : (hasReceipts ? allIn : none), d2 || !hasReceipts ? null : none));
             } else {
                 // Noch nicht dran: Das Büro schickt die Parkbelege-Prüfung als eigene Anfrage.
                 const locked = step(2, false, 'Parkbelege', `Kommt als eigener Schritt: Das Büro schickt dir die Parkbelege-Prüfung separat – dann scannst du dein Belegblatt oder tippst „Keine Parkbelege“.${hasReceipts ? ` (${handed} hast du schon eingereicht.)` : ''}`);
@@ -210,7 +210,9 @@
         } else {
             const when = check?.confirmed_at ? new Date(check.confirmed_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
             const text = {
-                'bestätigt': `Tage und Parkbelege erledigt – von dir bestätigt am ${when} ✓. Danke, das Büro erstellt jetzt die Abrechnung.${check?.no_receipts ? ' (Keine Parkbelege: 0 €.)' : ''}`,
+                'bestätigt': check?.days_confirmed_by || check?.receipts_done_by
+                    ? `Das Büro hat deinen Monat am ${when} bestätigt ✓ (${[check?.days_confirmed_by ? 'Arbeitstage' : '', check?.receipts_done_by ? 'Parkbelege' : ''].filter(Boolean).join(' und ')} vom Büro eingetragen). Du musst nichts mehr tun.${check?.no_receipts ? ' (Keine Parkbelege: 0 €.)' : ''}`
+                    : `Tage und Parkbelege erledigt – von dir bestätigt am ${when} ✓. Danke, das Büro erstellt jetzt die Abrechnung.${check?.no_receipts ? ' (Keine Parkbelege: 0 €.)' : ''}`,
                 'rückmeldung': `Bestätigt am ${when} – mit ${feedback.length} ${feedback.length === 1 ? 'Rückmeldung' : 'Rückmeldungen'}. Das Büro prüft sie.`,
                 erledigt: 'Vom Büro geprüft und abgeschlossen ✓',
                 'nächster_monat': `Die Frist war abgelaufen – das Büro hat ${monthLabel(month)} in den nächsten Monat verschoben.${check?.office_note ? ` „${check.office_note}“` : ''}`

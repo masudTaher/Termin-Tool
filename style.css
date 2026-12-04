@@ -3823,6 +3823,11 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .pay-stage-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2, var(--surface)); }
 .pay-stage-list li[data-state="fertig"] { border-inline-start: 4px solid var(--ok, #0f8a4d); }
 .pay-stage-list li[data-state="offen"] { border-inline-start: 4px solid var(--warn, #c77700); }
+/* R138: Büro bestätigt für eine Person */
+.pay-stage-list li { flex-wrap: wrap; }
+.pay-stage-list li > span:first-child { flex: 1 1 180px; }
+.pay-office-confirm { white-space: nowrap; }
+.pay-office-bulk { margin-top: 10px; }
 .pay-stage-list li small { display: block; color: var(--muted); }
 .pay-stage-empty { color: var(--muted); border-style: dashed !important; }
 .pay-close-box { display: grid; gap: 14px; margin: 14px 0 18px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--brand-soft); }

@@ -221,6 +221,25 @@
     const fullyDone = () => checkRows().filter(personDone);
     const missingText = row => { const parts = []; if (!stageDone(row, 'tage')) parts.push('Tage bestätigen'); if (!stageDone(row, 'belege')) parts.push('Parkbelege (scannen oder „keine“)'); return parts.join(' + ') || 'fertig'; };
     const stampShort = value => value ? new Date(value).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
+    // R138: Das Büro bestätigt einen Schritt für eine Person selbst (reagiert nicht, oder das Büro hat ihre Tage ohnehin eingetragen).
+    const byOffice = (row, stage) => stage === 'tage' ? row.check?.days_confirmed_by : row.check?.receipts_done_by;
+    async function officeStep(rows, step, button) {
+        const list = rows.filter(row => row.profileId);
+        if (!list.length) return false;
+        const what = { tage: 'Arbeitstage als bestätigt eintragen', belege: 'Parkbelege als vollständig eintragen', keine_belege: '„Keine Parkbelege“ (0 €) eintragen', alles: 'Arbeitstage und Parkbelege als bestätigt eintragen (Belege vorhanden → wie eingereicht, sonst 0 €)' }[step];
+        const ok = await confirmDialog(`${Abrechnung.monthRange(month).label} · Für ${list.length === 1 ? list[0].name : `${list.length} Personen`} ${what}?\n\n${list.length === 1 ? 'Die Person sieht in der App: „vom Büro bestätigt“.' : list.map(row => row.name).join(', ') + '\n\nDie Personen sehen in der App: „vom Büro bestätigt“.'}`, 'Vom Büro bestätigen');
+        if (!ok) return false;
+        if (button) button.disabled = true;
+        let failed = 0;
+        for (const row of list) {
+            const { error } = await client.rpc('tt_month_step_office', { p_month: month, p_profile_id: row.profileId, p_step: step });
+            if (error) { failed += 1; showToast(/tt_month_step_office/.test(error.message || '') ? 'Dafür fehlt noch Update 76 in der Datenbank.' : `${row.name}: ${TerminCloud.germanError(error)}`, 'error'); if (/tt_month_step_office/.test(error.message || '')) break; }
+        }
+        if (button) button.disabled = false;
+        if (failed < list.length) showToast(`Vom Büro bestätigt: ${list.length - failed} ${list.length - failed === 1 ? 'Person' : 'Personen'}.`, 'success');
+        await refresh();
+        return failed === 0;
+    }
 
     function progressBar(done, total) {
         const wrap = el('div', 'pay-progress');
@@ -302,13 +321,27 @@
                 const list = el('ul', 'pay-stage-list');
                 open.forEach(row => {
                     const item = el('li');
-                    const text = el('span'); text.append(el('strong', null, row.name), el('small', null, stage === 'belege' && row.check?.days_confirmed_at ? `Tage bestätigt ${stampShort(row.check.days_confirmed_at)} · Parkbelege fehlen` : `${info.short} fehlen`));
+                    const text = el('span'); text.append(el('strong', null, row.name), el('small', null, stage === 'belege' && row.check?.days_confirmed_at ? `Tage bestätigt ${stampShort(row.check.days_confirmed_at)}${row.check.days_confirmed_by ? ' (Büro)' : ''} · Parkbelege fehlen` : `${info.short} fehlen`));
                     const remind = el('button', 'button-quiet', 'Erinnern'); remind.type = 'button';
                     remind.addEventListener('click', event => remindPeople([row.profileId], event.currentTarget, stage));
                     item.append(text, remind);
+                    // R138: Das Büro bestätigt den Schritt für die Person selbst
+                    if (stage === 'tage') {
+                        const office = el('button', 'button-quiet pay-office-confirm', 'Vom Büro bestätigen'); office.type = 'button';
+                        office.addEventListener('click', event => officeStep([row], 'tage', event.currentTarget));
+                        item.append(office);
+                    } else {
+                        const hasReceipts = (row.receipts || []).length > 0;
+                        const office = el('button', 'button-quiet pay-office-confirm', hasReceipts ? `Belege da (${(row.receipts || []).length}) – vom Büro` : 'Keine Belege – vom Büro'); office.type = 'button';
+                        office.addEventListener('click', event => officeStep([row], hasReceipts ? 'belege' : 'keine_belege', event.currentTarget));
+                        item.append(office);
+                    }
                     list.append(item);
                 });
                 card.append(list);
+                const bulk = el('button', 'button-secondary pay-office-bulk', `Alle Offenen vom Büro bestätigen (${open.length})`); bulk.type = 'button'; bulk.id = stage === 'tage' ? 'payOfficeAllDays' : 'payOfficeAllReceipts';
+                bulk.addEventListener('click', event => officeStep(open, stage === 'tage' ? 'tage' : 'alles', event.currentTarget));
+                card.append(bulk, el('p', 'field-hint', 'Für Personen, die nicht reagieren oder deren Tage du selbst eingetragen hast: Das Büro bestätigt den Schritt – es geht ohne ihre Bestätigung weiter, in der App steht dann „vom Büro bestätigt“.'));
             }
             if (stage === 'belege') {
                 const none = rows.filter(row => row.check?.no_receipts);
@@ -389,18 +422,27 @@
             return col;
         };
         lists.append(
-            column('Fertig – bestätigt', done, row => { const item = el('li'); const text = el('span'); const openFb = (row.check?.feedback || []).filter(f => !f.done).length; text.append(el('strong', null, row.name), el('small', null, row.check?.status === 'erledigt' ? `vom Büro abgeschlossen${row.check.decided_by ? ` (${row.check.decided_by})` : ''}` : `bestätigt am ${stampShort(row.check?.confirmed_at)}${row.check?.no_receipts ? ' · keine Parkbelege' : ''}${openFb ? ` · ${openFb} ${openFb === 1 ? 'Rückmeldung' : 'Rückmeldungen'} offen (Schritt 5)` : ''}`)); item.append(text); item.dataset.state = openFb ? 'offen' : 'fertig'; return item; }),
+            column('Fertig – bestätigt', done, row => { const item = el('li'); const text = el('span'); const openFb = (row.check?.feedback || []).filter(f => !f.done).length; text.append(el('strong', null, row.name), el('small', null, row.check?.status === 'erledigt' ? `vom Büro abgeschlossen${row.check.decided_by ? ` (${row.check.decided_by})` : ''}` : `bestätigt am ${stampShort(row.check?.confirmed_at)}${byOffice(row, 'tage') || byOffice(row, 'belege') ? ` · vom Büro (${byOffice(row, 'tage') || byOffice(row, 'belege')})` : ''}${row.check?.no_receipts ? ' · keine Parkbelege' : ''}${openFb ? ` · ${openFb} ${openFb === 1 ? 'Rückmeldung' : 'Rückmeldungen'} offen (Schritt 5)` : ''}`)); item.append(text); item.dataset.state = openFb ? 'offen' : 'fertig'; return item; }),
             column('Fehlt noch', open, row => {
                 const item = el('li'); item.dataset.state = 'offen';
                 const text = el('span'); text.append(el('strong', null, row.name), el('small', null, row.check?.status === 'nächster_monat' ? 'in den nächsten Monat verschoben' : missingText(row)));
                 item.append(text);
-                if (row.check?.status !== 'nächster_monat') { const remind = el('button', 'button-quiet', 'Erinnern'); remind.type = 'button'; remind.addEventListener('click', event => remindPeople([row.profileId], event.currentTarget)); item.append(remind); }
+                if (row.check?.status !== 'nächster_monat') {
+                    const remind = el('button', 'button-quiet', 'Erinnern'); remind.type = 'button'; remind.addEventListener('click', event => remindPeople([row.profileId], event.currentTarget)); item.append(remind);
+                    const office = el('button', 'button-quiet pay-office-confirm', 'Vom Büro bestätigen'); office.type = 'button'; office.addEventListener('click', event => officeStep([row], 'alles', event.currentTarget)); item.append(office);
+                }
                 return item;
             })
         );
         box.append(lists);
+        const openForOffice = open.filter(row => row.check?.status !== 'nächster_monat');
+        if (openForOffice.length) {
+            const bulk = el('button', 'button-secondary pay-office-bulk', `Alle Offenen vom Büro bestätigen (${openForOffice.length})`); bulk.type = 'button'; bulk.id = 'payOfficeAll';
+            bulk.addEventListener('click', event => officeStep(openForOffice, 'alles', event.currentTarget));
+            box.append(bulk, el('p', 'field-hint', 'Damit geht es ohne die Bestätigung dieser Personen weiter: Tage gelten als bestätigt, Parkbelege wie eingereicht (keine Belege → 0 €). In der App steht bei ihnen „vom Büro bestätigt“.'));
+        }
         const noAccount = result.rows.filter(row => !row.profileId);
-        if (noAccount.length) box.append(el('p', 'fleet-footnote', `Ohne Portal-Konto (zählen ohne Bestätigung): ${noAccount.map(row => row.name).join(', ')}`));
+        if (noAccount.length) box.append(el('p', 'fleet-footnote', `Ohne Portal-Konto – trägst du selbst ein, gelten ohne Bestätigung als geprüft: ${noAccount.map(row => row.name).join(', ')}`));
     }
     // Entscheidung des Büros: Prüfung abschließen ('erledigt') oder in den nächsten Monat verschieben ('nächster_monat'), zurückholen ('offen').
     async function decideCheck(row, status, note = '') {
