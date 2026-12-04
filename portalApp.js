@@ -871,7 +871,11 @@ if (!window.TerminContact) {
         };
         const dateText = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
         // R117: Monatsprüfung – Frist, Belegblatt, Tage bestätigen (vor der Abrechnung des Büros).
-        if (!statement) await window.PortalCheck?.render(month, body);
+        // R137: Läuft eine Prüfrunde des Büros, steht die Karte auch dann, wenn für den Monat schon eine Abrechnung gesendet wurde.
+        await window.PortalCheck?.ensure?.(month);
+        if ($('statementMonth').value !== month) return;
+        const checkPending = Boolean(window.PortalCheck?.pending?.(month));
+        if (!statement || window.PortalCheck?.active?.(month)) await window.PortalCheck?.render(month, body);
         if ($('statementMonth').value !== month) return;
         if (!statement) {
             // Noch nichts gesendet: Die eigene Übersicht („Meine Tage“) steht gleich darunter.
@@ -890,7 +894,11 @@ if (!window.TerminContact) {
             const state = document.createElement('p');
             state.className = 'statement-state';
             state.dataset.response = statement.response;
-            state.textContent = { offen: 'Bitte prüfen und bestätigen.', 'bestätigt': `Abgeschlossen – von dir bestätigt am ${new Date(statement.responded_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}.`, einwand: `Korrektur angefragt: „${statement.response_note}“ – das Büro meldet sich.` }[statement.response];
+            // R137: Solange die Monatsprüfung oben offen ist, ist die Abrechnung nur der vorläufige Stand – bestätigt wird sie danach.
+            const holdStatement = checkPending && statement.response === 'offen';
+            state.textContent = holdStatement ? 'Vorläufiger Stand des Büros. Bitte zuerst oben die Monatsprüfung erledigen – danach bestätigst du hier die Abrechnung.'
+                : { offen: 'Bitte prüfen und bestätigen.', 'bestätigt': `Abgeschlossen – von dir bestätigt am ${new Date(statement.responded_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}.`, einwand: `Korrektur angefragt: „${statement.response_note}“ – das Büro meldet sich.` }[statement.response];
+            if (holdStatement) state.dataset.response = 'wartet';
             body.append(state);
             if (data.reply && statement.response === 'offen') {
                 const reply = document.createElement('p');
@@ -898,7 +906,7 @@ if (!window.TerminContact) {
                 reply.textContent = `Antwort des Büros: ${data.reply}`;
                 body.append(reply);
             }
-            if (statement.response !== 'bestätigt') {
+            if (statement.response !== 'bestätigt' && !holdStatement) {
                 // Korrektur anfragen: betroffene Tage oder Belege antippen und kurz dazuschreiben, was nicht stimmt.
                 const pick = document.createElement('div');
                 pick.className = 'statement-pick';

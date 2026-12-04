@@ -273,7 +273,11 @@
         };
         window.setTimeout(attempt, 400);
     }
-    window.PortalCheck = { load, render, notice, dayButton, openFeedback, focusStep, step: doStep, state: month => states.get(month) || null, candidates };
+    // R137: Läuft für den Monat eine Prüfrunde des Büros? Dann steht die Karte auch, wenn schon eine Abrechnung gesendet wurde.
+    const active = month => { const st = states.get(month); return Boolean(st && (st.days_sent_at || st.reminder_sent_at || st.receipts_sent_at) && !['erledigt', 'nächster_monat'].includes(st.check?.status || '')); };
+    const pending = month => active(month) && (states.get(month)?.check?.status || 'offen') === 'offen';
+    const ensure = async month => { if (!core() || core().isFest() || !Frist || !core().profile?.()?.active) return; if (!states.has(month)) await loadMonth(month); };
+    window.PortalCheck = { load, render, notice, dayButton, openFeedback, focusStep, step: doStep, state: month => states.get(month) || null, candidates, active, pending, ensure };
     // Mit dem Test-Nachbau ist die App schon fertig geladen, bevor dieses Skript läuft – dann jetzt laden; sonst, sobald die App bereit ist.
     const start = () => { if (core()?.profile?.()) load(); };
     if (window.PortalCore) start(); else window.addEventListener('portalcore-ready', start, { once: true });

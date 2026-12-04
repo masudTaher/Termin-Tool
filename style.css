@@ -990,6 +990,7 @@ body[data-page="tracking"] #dataTable .special-button.has-value { border: 1px so
 .statement-state { margin: 10px 0 6px; padding: 10px 12px; border-radius: 9px; background: var(--warn-soft); color: var(--ink); font-size: .88rem; font-weight: 600; }
 .statement-state[data-response="bestätigt"] { background: var(--accent-soft); color: var(--ok); }
 .statement-state[data-response="einwand"] { background: var(--danger-soft); color: var(--danger); }
+.statement-state[data-response="wartet"] { background: var(--warn-soft); color: var(--warn); }   /* R137: Abrechnung wartet auf die Monatsprüfung */
 .statement-buttons { grid-template-columns: 1.4fr 1fr; margin-top: 8px; }
 .payroll-portal { min-width: 150px; }
 .payroll-portal select { display: block; width: 100%; min-height: 34px; margin-bottom: 4px; padding: 4px 8px; font-size: .82rem; }
