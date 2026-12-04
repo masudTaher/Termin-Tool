@@ -2548,6 +2548,9 @@ button.pay-head:focus-visible { outline: 2px solid var(--brand); outline-offset:
 .pay-reply-dialog h2 { margin: 0 0 6px; font-size: 1.1rem; }
 .pay-reply-dialog textarea { width: 100%; font: inherit; }
 @media (max-width: 1100px) { .pay-glance { grid-template-columns: 1fr; } }
+/* R141: Einstellungen direkt sichtbar bei Personen ohne Termine (über die volle Breite) */
+.pay-glance > .pay-box:nth-child(3) { grid-column: 1 / -1; }
+.pay-setup-hint { margin: 0 0 8px; color: var(--warn); font-weight: 600; }
 .statement-reply { margin: 0 0 8px; padding: 10px 12px; border-inline-start: 4px solid var(--brand); border-radius: 9px; background: var(--brand-soft); color: var(--ink); font-size: .88rem; }
 .statement-pick { margin: 6px 0 8px; }
 .statement-pick[hidden] { display: none; }

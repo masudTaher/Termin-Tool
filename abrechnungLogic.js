@@ -241,7 +241,10 @@ const Abrechnung = (() => {
             row.check = (checks || []).find(item => item.profile_id && item.profile_id === row.profileId) || null;
         });
         const worked = row => (row.workdays != null && row.workdays > 0) || row.receiptCount > 0 || row.specialCount > 0 || Boolean(row.statement);
-        const emptyPeople = keepEmpty ? [] : result.rows.filter(row => !worked(row));
+        // R141: Wen das Büro von Hand in die Liste gesetzt hat (Eintrag in tt_payroll), der bleibt sichtbar – auch ohne Arbeitstage,
+        // sonst „verschwindet“ eine gerade hinzugefügte Person sofort wieder.
+        const manual = new Set((payroll || []).filter(item => item.status !== HIDDEN).map(item => key(item.person_name)));
+        const emptyPeople = keepEmpty ? [] : result.rows.filter(row => !worked(row) && !manual.has(key(row.name)));
         const deferred = result.rows.filter(row => worked(row) && row.check?.status === 'nächster_monat');
         const kept = result.rows.filter(row => !emptyPeople.includes(row) && !deferred.includes(row));
         const final = kept.length === result.rows.length ? result : summarize(kept, receiptsByRow, allSpecial.filter(shown));

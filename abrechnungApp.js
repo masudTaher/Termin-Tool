@@ -857,7 +857,16 @@
         more.title = 'Jeder Tag mit seinen Terminen, die einzelnen Belege und die Einstellungen (Arbeitstage von Hand, Bemerkung, Portal-Konto)';
         more.addEventListener('click', () => { moreDetails = !moreDetails; renderList(); });
         grid.hidden = !moreDetails;
-        grid.append(dayBox, receiptBox, settings);
+        // R141: Ohne Termine in der App (von Hand hinzugefügte Person) stehen die Einstellungen sofort da – sonst findet man das Feld
+        // „Arbeitstage von Hand“ nicht, weil es hinter „Mehr Details“ liegt.
+        const needsSetup = row.workdaysAuto == null && row.workdaysManual == null;
+        if (needsSetup) {
+            settings.prepend(el('p', 'field-hint pay-setup-hint', 'Diese Person hat in diesem Monat keine Termine in der App. Trag die Arbeitstage hier von Hand ein – und ordne, falls vorhanden, das Portal-Konto zu.'));
+            glance.append(settings);
+            grid.append(dayBox, receiptBox);
+        } else {
+            grid.append(dayBox, receiptBox, settings);
+        }
 
         // Aktionen
         const actionCell = el('div', 'payroll-actions');
@@ -1379,7 +1388,13 @@
     $('addPersonForm').addEventListener('submit', async event => {
         event.preventDefault();
         const name = $('addPersonName').value.trim().replace(/\s+/g, ' ');
-        if (name && await savePayroll(name, { status: '' })) { $('addPersonName').value = ''; $('personSearch').value = ''; personQuery = ''; renderList(); }
+        if (!name) return;
+        if (await savePayroll(name, { status: '' })) {
+            $('addPersonName').value = ''; $('personSearch').value = ''; personQuery = '';
+            openPerson = Abrechnung.key(name); renderList();
+            document.querySelector(`.pay-person[data-person="${CSS.escape(openPerson)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            showToast(`${name} steht jetzt in der Liste – Arbeitstage von Hand eintragen, bei Bedarf das Portal-Konto zuordnen.`, 'success');
+        }
     });
 
     // ---------- Sondertage ----------
