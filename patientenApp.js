@@ -455,6 +455,89 @@
         return row;
     }
 
+    // ---------- R145: Unterlage zu einem Termin hochladen (Büro) ----------
+    let addTarget = null;
+    function openAdd(patient, visit) {
+        const dialog = $('docAddDialog');
+        if (!dialog) return;
+        addTarget = { patient, visit };
+        const record = visit.record || {};
+        $('docAddInfo').textContent = [patient.name || `Patient ${patient.nr}`, patient.nr ? `Nr. ${patient.nr}` : '', `Termin ${formatDay(visit.date)}`, visitTime(record) ? `${visitTime(record)} Uhr` : '', clean(record['Übersetzer']) ? `Dolmetscher/in ${clean(record['Übersetzer'])}` : ''].filter(Boolean).join(' · ');
+        $('docAddDoctor').value = clean(record['Arzt Nr::Name']) || clean(record['Arzt / Abteilung']) || '';
+        $('docAddKind').value = 'Arztbericht';
+        $('docAddFile').value = ''; $('docAddList').textContent = ''; $('docAddBody').value = ''; $('docAddNote').value = '';
+        dialogStatus('docAddStatus', '');
+        $('docAddSave').disabled = false;
+        dialog.showModal();
+    }
+    $('docAddCancel')?.addEventListener('click', () => $('docAddDialog').close());
+    $('docAddFile')?.addEventListener('change', () => {
+        const files = [...($('docAddFile').files || [])];
+        $('docAddList').textContent = files.length ? files.map((file, index) => `${files.length > 1 ? `${index + 1}. ` : ''}${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`).join(' · ') : '';
+    });
+    $('docAddForm')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const target = addTarget;
+        if (!target) return;
+        const kind = $('docAddKind').value;
+        const body = $('docAddBody').value.trim();
+        const files = [...($('docAddFile').files || [])];
+        if (!files.length && !(kind === 'Dolmetscherbericht' && body)) { dialogStatus('docAddStatus', 'Bitte eine Datei wählen – oder bei „Dolmetscherbericht“ den Text eintragen.', 'error'); return; }
+        const pdfs = files.filter(file => /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name));
+        const images = files.filter(file => /^image\/(jpeg|png)$/i.test(file.type));
+        if (pdfs.length > 1 || (pdfs.length && images.length) || pdfs.length + images.length !== files.length) { dialogStatus('docAddStatus', 'Bitte entweder genau ein PDF oder nur Bilder (JPG/PNG).', 'error'); return; }
+        const button = $('docAddSave');
+        button.disabled = true;
+        try {
+            const { patient, visit } = target;
+            const record = visit.record || {};
+            const doctor = $('docAddDoctor').value.trim();
+            let blob = null; let pages = 0;
+            if (pdfs.length) {
+                blob = pdfs[0];
+                dialogStatus('docAddStatus', 'Das PDF wird geprüft …');
+                try { await DocPdf.ready?.(); const parsed = await window.PDFLib.PDFDocument.load(await blob.arrayBuffer(), { ignoreEncryption: true }); pages = parsed.getPageCount(); } catch (error) { pages = 1; }
+            } else if (images.length) {
+                dialogStatus('docAddStatus', `${plural(images.length, 'Bild wird', 'Bilder werden')} zu einem PDF zusammengefasst …`);
+                blob = await DocPdf.build({
+                    pages: images.map(file => ({ blob: file })),
+                    title: `${kind} · ${[clean(patient.nr), clean(patient.name)].filter(Boolean).join(' ')}`,
+                    subject: [`Termin ${formatDay(visit.date)}`, doctor].filter(Boolean).join(' · '),
+                    author: profile.full_name || '', keywords: [clean(patient.nr), clean(patient.name), kind, 'vom Büro hochgeladen'].filter(Boolean)
+                });
+                pages = images.length;
+            }
+            if (blob && blob.size > 20 * 1024 * 1024) throw new Error('Die Datei ist zu groß (über 20 MB). Bitte in geringerer Auflösung scannen.');
+            let path = null;
+            if (blob) {
+                dialogStatus('docAddStatus', 'Die Datei wird hochgeladen …');
+                const safe = `${kind}-${clean(patient.nr) || 'ohne-nr'}-${visit.date}`.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 100);
+                path = `${profile.id}/${Date.now().toString(36)}-${safe}.pdf`;
+                const upload = await client.storage.from(BUCKET).upload(path, blob, { contentType: 'application/pdf', upsert: false });
+                if (upload.error) throw upload.error;
+            }
+            const now = new Date().toISOString();
+            const who = profile.full_name || profile.email || '';
+            const rowData = {
+                patient_nr: clean(patient.nr), patient_name: clean(patient.name), patient_birth: clean(patient.birth), date: visit.date, doctor,
+                appointment_id: record._id || null, assignment_id: null, kind, note: $('docAddNote').value.trim(), body: kind === 'Dolmetscherbericht' ? body : '',
+                pages, file_path: path, file_bytes: blob ? blob.size : null, text_content: '', warnings: [],
+                uploader_id: profile.id, uploader_name: who, status: 'geprüft', checked_at: now, checked_by: who
+            };
+            let { error } = await client.from('tt_documents').insert(rowData);
+            if (error && /patient_birth|file_bytes|text_content/i.test(error.message || '')) { const { patient_birth, file_bytes, text_content, ...rest } = rowData; ({ error } = await client.from('tt_documents').insert(rest)); }
+            if (error) { if (path) await client.storage.from(BUCKET).remove([path]); throw error; }
+            $('docAddDialog').close();
+            showToast(`${kind} zum Termin ${formatDay(visit.date)} in die Akte gelegt – hochgeladen von ${who}.`, 'success');
+            await refresh();
+            window.refreshCloudInbox?.();
+        } catch (error) {
+            dialogStatus('docAddStatus', TerminCloud.germanError(error), 'error');
+        } finally {
+            button.disabled = false;
+        }
+    });
+
     // ---------- R94: Datei ersetzen – neu gescannt oder fotografiert, vom PC oder Handy ----------
     let replaceDoc = null;
     function openReplace(doc) {
@@ -786,7 +869,7 @@
         if (chartTab === 'uebersicht') {
             // Alles in einer Zeitleiste, das Neueste oben: Termine, Berichte, Rezepte, Überweisungen.
             const events = [
-                ...visitsShown.map(visit => ({ day: visit.date, kind: 'Termin', tab: 'termine', text: [visitTime(visit.record) ? `${visitTime(visit.record)} Uhr` : '', clean(visit.record['Arzt Nr::Name']), clean(visit.record['Übersetzer']) ? `mit ${clean(visit.record['Übersetzer'])}` : ''].filter(Boolean).join(' · ') })),
+                ...visitsShown.map(visit => ({ day: visit.date, kind: 'Termin', tab: 'termine', visit, text: [visitTime(visit.record) ? `${visitTime(visit.record)} Uhr` : '', clean(visit.record['Arzt Nr::Name']), clean(visit.record['Übersetzer']) ? `mit ${clean(visit.record['Übersetzer'])}` : ''].filter(Boolean).join(' · ') })),
                 ...reported.map(item => ({ day: item.date, kind: 'Neuer Termin', tab: 'termine', text: [clean(item.time) ? `${clean(item.time).slice(0, 5)} Uhr` : '', clean(item.place), clean(item.description)].filter(Boolean).join(' · ') })),
                 ...[...patient.documents, ...reports].filter(docOk).map(doc => ({ day: docDay(doc), kind: docTitle(doc), tab: isReport(doc) ? 'berichte' : TYPE_TABS.arzt.test(doc) ? 'arzt' : isBild(doc) ? 'bild' : isBefund(doc) ? 'befunde' : TYPE_TABS.rezepte.test(doc) ? 'rezepte' : TYPE_TABS.ueberweisung.test(doc) ? 'ueberweisung' : isKosten(doc) ? 'kosten' : 'sonstiges',
                     text: [doc.emergency ? `NOTFALL ${doc.emergency_from || '?'}–${doc.emergency_to || '?'} Uhr` : '', clean(doc.companion_name) ? `für Begleitperson ${clean(doc.companion_name)}` : '', lower(docTitle(doc)).includes(lower(doc.doctor)) ? '' : clean(doc.doctor), isReport(doc) ? excerpt(doc.body, 90) : clean(doc.note), isImported(doc) ? 'aus der Papierakte' : `von ${clean(doc.uploader_name) || 'unbekannt'}`].filter(Boolean).join(' · '), status: doc.status, doc }))
@@ -809,6 +892,12 @@
                 if (event.day > today) open.append(el('em', 'chip chip-brand', 'kommt noch'));
                 else if (event.status === 'neu') open.append(el('em', 'chip', 'neu'));
                 row.append(open);
+                // R145: Zu einem Termin eine Unterlage hochladen (Bericht, Rezept, Arztbrief …) – direkt aus der Zeitleiste.
+                if (event.kind === 'Termin' && event.visit) {
+                    const add = button('button-quiet chart-event-add', '+ Unterlage', () => openAdd(patient, event.visit));
+                    add.title = 'Bericht, Rezept oder Arztbrief zu diesem Termin hochladen';
+                    row.append(add);
+                }
                 if (event.doc) {
                     const shown = chartOpenDoc === event.doc.id;
                     open.setAttribute('aria-expanded', String(shown));

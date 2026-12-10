@@ -176,6 +176,32 @@
       <script src="photoRequest.js"></script>
       <script src="cloudInbox.js"></script>
       <!-- R94: Datei neu hochladen (neu gescannt), wenn die Aufnahme nicht lesbar ist -->
+      <!-- R145: Unterlage zu einem Termin hochladen (Büro) – Bericht, Rezept, Arztbrief …; der Name des Hochladenden steht an der Unterlage -->
+      <dialog id="docAddDialog" class="confirm-dialog absence-dialog" aria-labelledby="docAddTitle">
+         <form id="docAddForm" class="fleet-form" novalidate>
+            <h2 id="docAddTitle">Unterlage zu diesem Termin hochladen</h2>
+            <p class="field-hint" id="docAddInfo"></p>
+            <label for="docAddKind">Art der Unterlage</label>
+            <select id="docAddKind">
+               <option>Arztbericht</option><option>Rezept Medikamente</option><option>Rezept Physiotherapie</option><option>Rezept Logopädie</option><option>Rezept Hilfsmittel</option><option>Überweisung Facharzt</option><option>Überweisung Radiologie</option><option>Dolmetscherbericht</option><option>Sonstiges</option>
+            </select>
+            <label for="docAddDoctor">Arzt / Praxis</label>
+            <input id="docAddDoctor" type="text" maxlength="160" autocomplete="off">
+            <label for="docAddFile">Datei – PDF oder Fotos/Scans (JPG, PNG)</label>
+            <input id="docAddFile" type="file" accept="application/pdf,image/jpeg,image/png" multiple>
+            <p class="field-hint" id="docAddList"></p>
+            <label for="docAddBody" id="docAddBodyLabel">Text des Berichts (bei „Dolmetscherbericht“ – statt oder zusätzlich zur Datei)</label>
+            <textarea id="docAddBody" rows="4" maxlength="6000" placeholder="Kurz, was beim Termin besprochen wurde …"></textarea>
+            <label for="docAddNote">Hinweis (freiwillig)</label>
+            <input id="docAddNote" type="text" maxlength="300" placeholder="z. B. vom Patienten nachgereicht">
+            <p class="field-hint">Die Unterlage kommt geprüft in die Akte – mit Datum des Termins und deinem Namen als Hochlader.</p>
+            <p id="docAddStatus" class="workflow-status" role="status" aria-live="polite" hidden></p>
+            <div class="modal-buttons absence-dialog-buttons">
+               <button type="button" class="button-secondary" id="docAddCancel">Abbrechen</button>
+               <button type="submit" class="button-primary" id="docAddSave">In die Akte speichern</button>
+            </div>
+         </form>
+      </dialog>
       <dialog id="docReplaceDialog" class="confirm-dialog absence-dialog" aria-labelledby="docReplaceTitle">
          <form id="docReplaceForm" class="fleet-form" novalidate>
             <h2 id="docReplaceTitle">Datei neu hochladen</h2>

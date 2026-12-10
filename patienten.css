@@ -180,3 +180,9 @@ img.chart-preview-frame { height: auto; max-height: 80vh; object-fit: contain; }
 .chart-years { flex: 0 1 auto; }
 .chart-month { min-height: 38px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
 .chart-filter-reset { margin-inline-start: auto; }
+
+/* R145: „+ Unterlage“ am Termin in der Zeitleiste */
+.chart-event { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.chart-event > .chart-event-button { flex: 1 1 260px; min-width: 0; }
+.chart-event > .chart-inline { flex: 1 1 100%; }
+.chart-event-add { white-space: nowrap; flex: 0 0 auto; }
