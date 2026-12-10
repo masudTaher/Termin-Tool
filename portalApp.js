@@ -2105,8 +2105,9 @@ if (!window.TerminContact) {
         if (teamBox) rest.append(teamBox);
         rest.append(details, answer);
         // Zugesagt: frühere Unterlagen zum Patienten (Berichte der Kollegen, Arztberichte, Rezepte) – zur Vorbereitung.
+        // R142: ganz unten – zuerst der Termin selbst (Patient, Praxis, Adresse, Zeit), erst danach die früheren Berichte.
         const prior = priorBox(item, place);
-        if (prior) rest.insertBefore(prior.node, details);
+        if (prior) rest.append(prior.node);
         card.append(top, step, rest);
         if (declined || jobStorno(item)) card.classList.add('is-closed');
         if (foldable) {
