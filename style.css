@@ -3862,3 +3862,14 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .job-patient { font-size: 1.35rem; line-height: 1.25; }
 .job-chip.job-record-no { font-size: 1.05rem; padding: 4px 12px; background: var(--brand-soft); color: var(--ink); }
 .job-mini-patient { font-size: 1.05rem; font-weight: 700; }
+/* R144: Neu in der App – Prüfliste */
+.whats-new { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; counter-reset: whatsnew; }
+.whats-new-item { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.whats-new-item[data-checked="ja"] { border-color: var(--ok); background: var(--accent-soft); }
+.whats-new-text { display: grid; gap: 2px; }
+.whats-new-text strong { counter-increment: whatsnew; }
+.whats-new-text strong::before { content: counter(whatsnew) ". "; color: var(--brand); }
+.whats-new-text span { color: var(--muted); font-size: .9rem; }
+.whats-new-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.whats-new-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--muted); }
+.whats-new-item[data-checked="ja"] .whats-new-check { color: var(--ok); }

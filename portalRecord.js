@@ -274,6 +274,9 @@ window.PortalRecord = (() => {
         if (root) close();
         let order = 'datum';
         try { const saved = localStorage.getItem(ORDER_KEY); if (ORDERS.some(([key]) => key === saved)) order = saved; } catch (error) { /* bleibt bei Datum */ }
+        // R144: Hinzufügen / Bearbeiten gibt es aus jeder Akte heraus (auch aus dem Archiv) – Standard sind die Unterlagen-Funktionen.
+        if (!onAdd && window.PortalDocs?.addFor) onAdd = source => window.PortalDocs.addFor(source);
+        if (!onEdit && window.PortalDocs?.editDocument) onEdit = doc => window.PortalDocs.editDocument(doc);
         state = { docs: [...docs], patientNr: clean(patientNr), patientName: clean(patientName), jobDoctor: clean(jobDoctor), toast, onAdd, onEdit, group: 'alle', order, query: '', openId: '', picking: false, picked: new Set() };
         // Aufgeklappt beginnt die neueste Unterlage mit Datei – so sieht man gleich, was sich damit tun lässt.
         state.openId = ([...state.docs].sort(byDay).find(doc => doc.file_path) || {}).id || '';

@@ -4374,8 +4374,41 @@ if (!window.TerminContact) {
     document.addEventListener('visibilitychange', () => { if (!document.hidden && currentView === 'messages' && profile?.active) loadMessages(); });
 
     // ---------- Mein Konto: Mitteilungen, Passwort, Installation ----------
+    // R144: „Neu in der App“ – Prüfliste mit Sprung an die Stelle; Haken bleiben im Browser dieses Handys.
+    const WHATS_NEW = [
+        { id: 'auftrag', title: 'Auftrag: Patient und Aktennummer groß, Berichte ganz unten', text: 'Auftrag aufklappen: Patient und Aktennummer stehen groß oben, die Praxis mit Adresse darunter. Ganz unten „Ältere Berichte und Unterlagen lesen“ – klappt erst beim Antippen auf.', view: 'jobs' },
+        { id: 'scan-suche', title: 'Unterlagen scannen: alle Termine suchen', text: 'Beim Scannen auf „Alle Termine anzeigen und suchen“ tippen – Suche nach Patient, Nummer oder Arzt, Monat wählen, sortieren.', view: 'docNew' },
+        { id: 'akte', title: 'Patientenakte: Unterlage hinzufügen, eigene korrigieren', text: 'Im Auftrag ganz unten „Ältere Berichte …“ → „Ganze Akte öffnen“. Dort: „Unterlage zu diesem Patienten hinzufügen“ oder bei einem Eintrag „Unterlage zu diesem Termin hinzufügen“ / „Bearbeiten“. An jeder Unterlage steht, wer sie hochgeladen hat.', view: 'jobs' },
+        { id: 'bericht', title: 'Bericht über Termin: alle Termine mit Stand', text: 'Die Auswahl zeigt alle Termine der letzten Wochen – „Bericht fehlt“, „Bericht gesendet – ändern“ oder „kein Bericht nötig“.', view: 'docReport' },
+        { id: 'folgetermin', title: 'Folgetermin aus dem Bericht', text: 'Im Bericht einen Folgetermin eintragen – er landet von selbst unter „Neuer Termin“, danach kannst du den Terminzettel scannen. Unter „Meine gemeldeten Termine“ nachsehen.', view: 'appts' },
+        { id: 'abrechnung', title: 'Monatsabrechnung in drei Schritten', text: '1 Arbeitstage bestätigen (geht ab dem letzten Tag des Monats), 2 Parkbelege scannen oder „Keine Parkbelege“ (sobald das Büro es anfragt), 3 fertig.', view: 'statement' },
+        { id: 'kamera', title: 'Kamera gesperrt? Foto-App als Ausweg', text: 'Wenn das Handy die Kamera für die App sperrt, öffnet sich beim Scannen die normale Foto-App – das Bild wird trotzdem übernommen.', view: 'docNew' }
+    ];
+    const WHATS_NEW_KEY = 'tt-whats-new-checked';
+    function renderWhatsNew() {
+        const list = $('whatsNewList');
+        if (!list) return;
+        let checked = {};
+        try { checked = JSON.parse(localStorage.getItem(WHATS_NEW_KEY) || '{}') || {}; } catch (error) { checked = {}; }
+        list.replaceChildren(...WHATS_NEW.map(item => {
+            const row = el('li', 'whats-new-item');
+            row.dataset.checked = checked[item.id] ? 'ja' : '';
+            const label = el('label', 'whats-new-check');
+            const box = document.createElement('input'); box.type = 'checkbox'; box.checked = Boolean(checked[item.id]);
+            box.addEventListener('change', () => { checked[item.id] = box.checked; row.dataset.checked = box.checked ? 'ja' : ''; try { localStorage.setItem(WHATS_NEW_KEY, JSON.stringify(checked)); } catch (error) { /* ohne Speicher */ } });
+            label.append(box, el('span', '', 'geprüft'));
+            const text = el('div', 'whats-new-text');
+            text.append(el('strong', '', item.title), el('span', '', item.text));
+            const go = el('button', 'button-secondary whats-new-go', 'Öffnen'); go.type = 'button';
+            go.addEventListener('click', () => goTo(item.view));
+            const actions = el('div', 'whats-new-actions'); actions.append(go, label);
+            row.append(text, actions);
+            return row;
+        }));
+    }
     async function renderAccount() {
         if (!profile) return;
+        renderWhatsNew();
         fillStateList($('accountInfo'), [
             ['Name', profile.full_name || '–'],
             ['E-Mail', profile.email || '–'],
