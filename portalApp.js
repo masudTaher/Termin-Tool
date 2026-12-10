@@ -2579,10 +2579,12 @@ if (!window.TerminContact) {
         $('keepButton').hidden = active;
         if (!active) return;
         const tomorrow = myHandover.keep_until > TerminCloud.todayIso();
+        const byOffice = String(myHandover.keep_reason || '').startsWith('buero');
         $('keepStateText').textContent = myHandover.emergency
             ? 'Notdienst / Bereitschaft: Das Auto bleibt bei dir, bis du es zurückgibst. Es kommt keine Erinnerung.'
+            : byOffice ? `Die Einsatzleitung hat eingetragen: Das Auto bleibt bis ${new Date(`${myHandover.keep_until}T00:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: '2-digit' })} bei dir. Bis dahin kommt keine Erinnerung an die Rückgabe.`
             : `Das Auto bleibt über Nacht bei dir – früher Termin${tomorrow ? ' morgen' : ' heute'}. Bis ${tomorrow ? 'morgen' : 'heute'} 16 Uhr kommt keine Erinnerung an die Rückgabe.`;
-        $('keepUndo').textContent = myHandover.emergency ? 'Notdienst beenden' : 'Doch nicht über Nacht behalten';
+        $('keepUndo').textContent = myHandover.emergency ? 'Notdienst beenden' : byOffice ? 'Ich gebe es doch früher zurück' : 'Doch nicht über Nacht behalten';
     }
     async function setKeep(reason, node) {
         if (node) node.disabled = true;

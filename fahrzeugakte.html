@@ -328,6 +328,10 @@
             <input id="vehicleFormLabel" type="text" maxlength="60" autocomplete="off" placeholder="Zum Beispiel: schwarz, 7 Sitze">
             <label for="vehicleFormMileage" id="vehicleFormMileageLabel">Kilometerstand <span class="optional-label">optional</span></label>
             <input id="vehicleFormMileage" type="number" min="0" step="1" inputmode="numeric" placeholder="km">
+            <!-- R148: Ersetzt das neue Fahrzeug ein anderes? Dann geht das alte automatisch aus dem Fuhrpark (Tausch mit Verlauf). -->
+            <label for="vehicleFormReplaces" id="vehicleFormReplacesLabel">Ersetzt dieses Fahrzeug ein anderes?</label>
+            <select id="vehicleFormReplaces"><option value="">Nein – kommt zusätzlich dazu</option></select>
+            <p class="field-hint" id="vehicleFormReplacesHint">Wenn ja: Das alte Fahrzeug geht automatisch aus dem Fuhrpark (unter „Nicht mehr im Fuhrpark“, mit Verlauf), das neue übernimmt Standort, festen Fahrer und Parkort.</p>
             <div class="modal-buttons"><button type="button" class="button-secondary" id="vehicleFormCancel">Abbrechen</button><button type="submit" class="button-primary" id="vehicleFormSubmit">Fahrzeug anlegen</button></div>
          </form>
       </dialog>
@@ -452,6 +456,30 @@
          <p class="field-hint">Diesen Link per WhatsApp oder E-Mail an die Werkstatt schicken. Wer den Link hat, sieht die Liste – darum nur an die Werkstatt geben.</p>
          <input id="tyreLinkField" type="text" readonly>
          <div class="modal-buttons"><button type="button" class="button-secondary" id="tyreLinkWhatsApp">Per WhatsApp senden</button><button type="button" class="button-primary" id="tyreLinkCopy">Link kopieren</button><button type="button" class="button-quiet" id="tyreLinkClose">Schließen</button></div>
+      </dialog>
+      <!-- R148: Fahrzeug nicht abgegeben – das Büro entscheidet, was gilt (damit die Meldung beim Fahrer und hier ruht). -->
+      <dialog id="decideDialog" class="confirm-dialog office-return" aria-labelledby="decideTitle">
+         <form id="decideForm" class="fleet-form" novalidate>
+            <h2 id="decideTitle">Fahrzeug nicht abgegeben – was gilt?</h2>
+            <p class="field-hint" id="decideInfo"></p>
+            <div class="choice-grid decide-choices">
+               <label><input type="radio" name="decideKind" value="nacht" checked><span><strong>Bleibt bei der Fahrerin / beim Fahrer</strong><small>über Nacht oder länger – keine Erinnerung mehr, bis zum gewählten Tag (an dem Tag ab 16 Uhr wieder).</small></span></label>
+               <label><input type="radio" name="decideKind" value="woanders"><span><strong>Woanders abgegeben</strong><small>z. B. Pforte, Parkplatz, Heidelberg – Fahrt wird beendet, Kilometer bleiben offen (trägt der nächste Fahrer ein).</small></span></label>
+               <label><input type="radio" name="decideKind" value="zurueck"><span><strong>Ist zurück – Rückgabe eintragen</strong><small>mit Kilometer, Tank, Parkort (soweit bekannt).</small></span></label>
+            </div>
+            <div id="decideNightBox">
+               <label for="decideUntil">Bleibt bis einschließlich</label>
+               <input id="decideUntil" type="date">
+            </div>
+            <div id="decidePlaceBox" hidden>
+               <label for="decidePlace">Wo steht das Fahrzeug?</label>
+               <input id="decidePlace" type="text" maxlength="80" list="officeReturnParkingList" autocomplete="off" placeholder="z. B. Pforte, Parkplatz Botschaft, Heidelberg">
+            </div>
+            <label for="decideNote">Vermerk <span class="optional-label">optional</span></label>
+            <input id="decideNote" type="text" maxlength="200" placeholder="z. B. hat morgen um 7 Uhr Termin in Köln">
+            <label class="office-return-send"><input type="checkbox" id="decideSend" checked><span>Fahrerin / Fahrer kurz informieren (Nachricht in der App)</span></label>
+            <div class="modal-buttons"><button type="button" class="button-secondary" id="decideCancel">Abbrechen</button><button type="submit" class="button-primary" id="decideSave">Eintragen</button></div>
+         </form>
       </dialog>
       <dialog id="officeReturnDialog" class="confirm-dialog office-return" aria-labelledby="officeReturnTitle">
          <form id="officeReturnForm" class="fleet-form" novalidate>

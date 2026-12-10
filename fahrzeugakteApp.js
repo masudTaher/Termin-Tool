@@ -460,7 +460,11 @@
             const takeBack = el('button', 'button-primary fleet-office-return', 'Rückgabe eintragen');
             takeBack.type = 'button';
             takeBack.addEventListener('click', () => openOfficeReturn(item));
-            actions.append(takeBack, remind, open);
+            // R148: Entscheiden – bleibt beim Fahrer / woanders abgegeben / zurück
+            const decide = el('button', 'button-secondary fleet-office-decide', 'Entscheiden …');
+            decide.type = 'button'; decide.title = 'Bleibt beim Fahrer (keine Meldung mehr), woanders abgegeben oder Rückgabe eintragen';
+            decide.addEventListener('click', () => openDecide(item));
+            actions.append(decide, takeBack, remind, open);
             row.append(pill('offen', 'Nicht zurückgegeben'), meta, actions);
             list.append(row);
         });
@@ -1236,7 +1240,7 @@
         if (!box) return;
         box.replaceChildren();
         const quick = (text, className, onClick, hint = '') => { const button = el('button', className, text); button.type = 'button'; if (hint) button.title = hint; button.addEventListener('click', onClick); box.append(button); };
-        if (holder && TerminCloud.isStaff(profile)) quick('Rückgabe eintragen', 'button-primary', () => openOfficeReturn(holder), 'Das Auto ist zurück – Kilometer, Tank, Parkort eintragen');
+        if (holder && TerminCloud.isStaff(profile)) { quick('Rückgabe eintragen', 'button-primary', () => openOfficeReturn(holder), 'Das Auto ist zurück – Kilometer, Tank, Parkort eintragen'); quick('Entscheiden …', 'button-secondary', () => openDecide(holder), 'Bleibt beim Fahrer, woanders abgegeben oder zurück'); }
         quick(`Schäden${current.length ? ` (${current.length})` : ''}`, current.some(item => item.status === 'offen') ? 'button-primary' : 'button-secondary', () => { fileTab = 'schaeden'; renderFile(); });
         if (openAlerts.length) quick(`Meldungen (${openAlerts.length})`, 'button-secondary', () => { fileTab = 'schaeden'; renderFile(); });
         quick('Schaden eintragen', 'button-secondary', () => $('staffDamageOpen').click());
@@ -1406,6 +1410,14 @@
         // Kilometer eines vorhandenen Fahrzeugs ändert man in der Akte („Kilometerstand korrigieren“).
         $('vehicleFormMileage').hidden = Boolean(vehicle);
         $('vehicleFormMileageLabel').hidden = Boolean(vehicle);
+        // R148: Nur beim Anlegen – ersetzt das neue Fahrzeug ein vorhandenes? (Mietwagen zuerst)
+        const replaces = $('vehicleFormReplaces');
+        if (replaces) {
+            const candidates = [...vehicles].sort((left, right) => (left.type === 'Mietwagen' ? 0 : 1) - (right.type === 'Mietwagen' ? 0 : 1) || String(left.plate).localeCompare(String(right.plate), 'de', { numeric: true }));
+            replaces.replaceChildren(el('option', null, 'Nein – kommt zusätzlich dazu'), ...candidates.map(item => { const option = el('option', null, `Ja – ersetzt ${item.plate} (${vehicleLabel(item)}${item.type === 'Mietwagen' ? ', Mietwagen' : ''})`); option.value = item.id; return option; }));
+            replaces.value = '';
+            replaces.hidden = Boolean(vehicle) || !swapReady; $('vehicleFormReplacesLabel').hidden = replaces.hidden; $('vehicleFormReplacesHint').hidden = replaces.hidden;
+        }
         $('vehicleDialog').showModal();
         $('vehicleFormPlate').focus();
     }
@@ -1505,6 +1517,25 @@
         const twin = allVehicles.find(item => item.plate_key === key && item.id !== editVehicleId);
         if (twin && (twin.active || editVehicleId)) { showToast(`Das Kennzeichen ${twin.plate} gibt es schon${twin.active ? ' im Fuhrpark' : ' (unter „Nicht mehr im Fuhrpark“)'}.`, 'error', { target: '#vehicleFormPlate' }); return; }
         const row = { plate, plate_key: key, brand, body: $('vehicleFormBody').value, type: $('vehicleFormType').value, label: $('vehicleFormLabel').value.trim(), station: $('vehicleFormStation').value, driver_note: $('vehicleFormDriver').value.trim() };
+        // R148: Ersetzt ein vorhandenes Fahrzeug → Tausch mit Verlauf (altes raus, neues übernimmt Standort/Fahrer/Parkort).
+        const replacesId = !editVehicleId && swapReady ? ($('vehicleFormReplaces')?.value || '') : '';
+        if (replacesId) {
+            const old = vehicles.find(item => item.id === replacesId);
+            const holder = old ? openHandovers.find(item => item.vehicle_id === old.id) : null;
+            if (!old) { showToast('Das zu ersetzende Fahrzeug wurde nicht gefunden – bitte Seite aktualisieren.', 'error'); return; }
+            if (holder) { showToast(`${old.plate} ist gerade bei ${holder.driver_name}. Bitte zuerst die Rückgabe eintragen – dann den Tausch.`, 'error'); return; }
+            if (twin) { showToast(`Das Kennzeichen ${twin.plate} gibt es schon – ein Tausch legt ein neues Fahrzeug an.`, 'error', { target: '#vehicleFormPlate' }); return; }
+            const submitButton = $('vehicleFormSubmit');
+            submitButton.disabled = true;
+            const { data, error } = await client.rpc('tt_vehicle_swap', { p_vehicle: old.id, p_kind: 'tausch', p_note: `Neues Fahrzeug ${plate} angelegt – ersetzt ${old.plate}`, p_new: { plate, brand, body: $('vehicleFormBody').value, type: $('vehicleFormType').value, label: $('vehicleFormLabel').value.trim(), mileage: mileageText, tyres: '' } });
+            submitButton.disabled = false;
+            if (error) { showToast(TerminCloud.germanError(error), 'error'); return; }
+            $('vehicleDialog').close();
+            showToast(`${plate} angelegt – ersetzt ${old.plate}. ${old.plate} ist jetzt unter „Nicht mehr im Fuhrpark“.`, 'success');
+            await refresh();
+            if (data?.new_id) selectVehicle(data.new_id);
+            return;
+        }
         const state = mileageText ? { mileage: Number(mileageText), state_updated_at: new Date().toISOString(), state_updated_by: profile.full_name || '' } : {};
         const submit = $('vehicleFormSubmit');
         submit.disabled = true;
@@ -2511,6 +2542,71 @@
         $('officeReturnDialog').showModal();
         $('officeReturnMileage').focus();
     }
+    // ---------- R148: Fahrzeug nicht abgegeben – das Büro entscheidet ----------
+    let decideItem = null;
+    function openDecide(item) {
+        const vehicle = vehicles.find(entry => entry.id === item.vehicle_id);
+        decideItem = item;
+        $('decideInfo').textContent = `${vehicle ? vehicleLabel(vehicle) : 'Fahrzeug'} · bei ${item.driver_name} seit ${formatDate(item.date)} ${String(item.start_time).slice(0, 5)} Uhr${item.keep_until ? ` · bisher erlaubt bis ${formatDate(item.keep_until)}` : ''}`;
+        const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+        $('decideUntil').value = tomorrow.toLocaleDateString('sv-SE'); $('decideUntil').min = TerminCloud.todayIso();
+        $('decidePlace').value = ''; $('decideNote').value = '';
+        $('decideSend').checked = Boolean(item.driver_id); $('decideSend').disabled = !item.driver_id;
+        document.querySelectorAll('input[name=decideKind]').forEach(input => { input.checked = input.value === 'nacht'; });
+        syncDecide();
+        $('decideDialog').showModal();
+    }
+    function syncDecide() {
+        const kind = document.querySelector('input[name=decideKind]:checked')?.value || 'nacht';
+        $('decideNightBox').hidden = kind !== 'nacht';
+        $('decidePlaceBox').hidden = kind !== 'woanders';
+        $('decideSave').textContent = kind === 'nacht' ? 'Bleibt beim Fahrer – eintragen' : kind === 'woanders' ? 'Fahrt beenden – Kilometer bleiben offen' : 'Weiter zur Rückgabe';
+    }
+    document.querySelectorAll('input[name=decideKind]').forEach(input => input.addEventListener('change', syncDecide));
+    $('decideCancel').addEventListener('click', () => $('decideDialog').close());
+    $('decideForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        const item = decideItem;
+        if (!item) return;
+        const vehicle = vehicles.find(entry => entry.id === item.vehicle_id);
+        const kind = document.querySelector('input[name=decideKind]:checked')?.value || 'nacht';
+        const note = $('decideNote').value.trim();
+        const byName = profile.full_name || 'Einsatzleitung';
+        if (kind === 'zurueck') { $('decideDialog').close(); openOfficeReturn(item); return; }
+        const save = $('decideSave');
+        save.disabled = true;
+        const inform = async (text) => {
+            if (!$('decideSend').checked || !item.driver_id) return '';
+            const message = await client.from('tt_messages').insert({ sender_id: profile.id, sender_name: byName, audience: 'einzeln', recipient_ids: [item.driver_id], body: text });
+            if (!message.error) TerminCloud.callFunction({ action: 'notify', audience: 'einzeln', recipientIds: [item.driver_id], title: 'Fahrzeug', body: text.slice(0, 300), page: 'start' }).catch(() => null);
+            return message.error ? ` Hinweis ließ sich nicht senden: ${TerminCloud.germanError(message.error)}` : ` ${item.driver_name} ist informiert.`;
+        };
+        if (kind === 'nacht') {
+            const until = $('decideUntil').value;
+            if (!until || until < TerminCloud.todayIso()) { save.disabled = false; showToast('Bitte den Tag wählen, bis zu dem das Fahrzeug bleibt.', 'error', { target: '#decideUntil' }); return; }
+            const { error } = await client.from('tt_handovers').update({ keep_until: until, keep_reason: 'buero', note: [item.note || '', `Büro (${byName}, ${formatDate(new Date())}): bleibt bis ${formatDate(until)}${note ? ` – ${note}` : ''}`].filter(Boolean).join(' · ') }).eq('id', item.id).is('end_time', null);
+            save.disabled = false;
+            if (error) { showToast(/keep_until/.test(error.message || '') ? 'Dafür fehlt noch das Datenbank-Update 19.' : TerminCloud.germanError(error), 'error'); return; }
+            const sent = await inform(`${vehicle?.plate || 'Dein Fahrzeug'} bleibt laut Einsatzleitung bis ${formatDate(until)} bei dir – keine Erinnerung an die Rückgabe bis dahin.${note ? ` (${note})` : ''}`);
+            $('decideDialog').close();
+            showToast(`${vehicle?.plate || 'Fahrzeug'} bleibt bis ${formatDate(until)} bei ${item.driver_name} – keine Meldung mehr.${sent}`, 'success');
+            await refresh(); window.refreshCloudInbox?.();
+            return;
+        }
+        // woanders abgegeben: Fahrt beenden ohne Kilometer – der nächste Fahrer trägt den Stand ein (gilt dann als Endstand).
+        const place = $('decidePlace').value.trim().replace(/\s+/g, ' ');
+        if (!place) { save.disabled = false; showToast('Bitte eintragen, wo das Fahrzeug steht.', 'error', { target: '#decidePlace' }); return; }
+        const stamp = localStamp(new Date());
+        const handover = await client.from('tt_handovers').update({ end_date: stamp.slice(0, 10), end_time: `${stamp.slice(11, 16)}:00`, end_mileage: null, end_parking: place,
+            note: [item.note || '', `Büro (${byName}, ${formatDate(new Date())}): abgegeben in/an ${place}${note ? ` – ${note}` : ''} · Kilometer offen, trägt der nächste Fahrer ein`].filter(Boolean).join(' · ') }).eq('id', item.id).is('end_time', null).select();
+        if (handover.error || !handover.data?.length) { save.disabled = false; showToast(handover.error ? TerminCloud.germanError(handover.error) : 'Diese Fahrt ist inzwischen schon beendet – bitte aktualisieren.', 'error'); return; }
+        await client.from('tt_vehicles').update({ parking: place, state_updated_at: new Date().toISOString(), state_updated_by: `${byName} (woanders abgegeben)` }).eq('id', item.vehicle_id);
+        const sent = await inform(`${vehicle?.plate || 'Dein Fahrzeug'} ist laut Einsatzleitung in/an ${place} abgegeben – die Fahrt ist beendet. Bitte gib das Fahrzeug künftig in der App zurück.`);
+        save.disabled = false;
+        $('decideDialog').close();
+        showToast(`${vehicle?.plate || 'Fahrzeug'}: Fahrt von ${item.driver_name} beendet – steht in/an ${place}. Kilometer bleiben offen, bis der nächste Fahrer übernimmt.${sent}`, 'success');
+        await refresh(); window.refreshCloudInbox?.();
+    });
     $('officeReturnCancel').addEventListener('click', () => $('officeReturnDialog').close());
     $('officeReturnForm').addEventListener('submit', async event => {
         event.preventDefault();

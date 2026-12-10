@@ -3873,3 +3873,10 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .whats-new-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .whats-new-check { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--muted); }
 .whats-new-item[data-checked="ja"] .whats-new-check { color: var(--ok); }
+/* R148: Entscheidung des Büros bei nicht abgegebenem Fahrzeug */
+.decide-choices { display: grid; gap: 6px; margin: 4px 0 10px; }
+.decide-choices label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.decide-choices label:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.decide-choices input { margin-top: 3px; }
+.decide-choices strong { display: block; }
+.decide-choices small { display: block; color: var(--muted); font-size: .85rem; }
