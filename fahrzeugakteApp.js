@@ -1772,9 +1772,10 @@
         }
         const given = card => Boolean(card.holder_id || card.holder_name);
         const out = fuelCards.filter(given);
+        const fixed = out.filter(card => card.permanent);
         $('fuelSummary').textContent = !fuelCards.length
             ? (admin ? 'Noch keine Tankkarte angelegt. Lege unten die erste Karte an.' : 'Noch keine Tankkarte angelegt.')
-            : `${fuelCards.length} ${fuelCards.length === 1 ? 'Karte' : 'Karten'} · ${out.length ? `${out.length} ausgegeben` : 'alle im Büro'}${admin ? '' : ' · Ausgeben und Zurücknehmen macht nur der Admin.'}`;
+            : `${fuelCards.length} ${fuelCards.length === 1 ? 'Karte' : 'Karten'} · ${out.length ? `${out.length} ausgegeben${fixed.length ? ` (davon ${fixed.length} dauerhaft)` : ''}` : 'alle im Büro'}${admin ? '' : ' · Ausgeben und Zurücknehmen macht nur der Admin.'}`;
         const people = profiles.filter(item => item.active).sort((left, right) => String(left.full_name).localeCompare(String(right.full_name), 'de'));
         list.replaceChildren(...fuelCards.map(card => {
             const row = el('li', 'vehicle-entry file-entry fuel-entry');
@@ -1783,7 +1784,21 @@
                 el('small', null, given(card) ? `bei ${card.holder_name || profileName(card.holder_id) || 'unbekannt'}${!card.holder_id ? (REMOTE_STATIONS.includes(card.holder_name) ? ' (Kollegen)' : ' (ohne Konto)') : ''} seit ${formatDateTime(card.assigned_at)}` : 'liegt im Büro'));
             if (card.note) meta.append(el('small', null, card.note));
             const actions = el('span', 'vehicle-entry-actions');
+            if (card.permanent) meta.append(el('small', 'fuel-permanent-note', 'Dauerhaft bei dieser Person – keine Rückgabe-Erinnerung, zählt nicht in der Tankkarten-Glocke.'));
             if (admin && given(card)) {
+                // R147: Karte bleibt fest bei der Person (z. B. Dolmetscher mit eigener Karte) – ein-/ausschalten.
+                const fixedToggle = el('button', card.permanent ? 'button-quiet' : 'button-secondary', card.permanent ? 'Dauerhaft aufheben' : 'Dauerhaft bei dieser Person');
+                fixedToggle.type = 'button';
+                fixedToggle.title = card.permanent ? 'Die Karte gilt wieder als normal ausgegeben (mit Erinnerung und in der Glocke).' : 'Die Person hat die Karte immer dabei: keine Rückgabe-Erinnerung, nicht in der Tankkarten-Glocke.';
+                fixedToggle.addEventListener('click', async () => {
+                    fixedToggle.disabled = true;
+                    const { error } = await client.from('tt_fuel_cards').update({ permanent: !card.permanent }).eq('id', card.id);
+                    if (error) { showToast(/permanent/.test(error.message || '') ? 'Dafür fehlt noch das Datenbank-Update 78 (supabase/update-78.sql).' : TerminCloud.germanError(error), 'error'); fixedToggle.disabled = false; return; }
+                    showToast(card.permanent ? `Tankkarte ${card.number} gilt wieder als normal ausgegeben.` : `Tankkarte ${card.number} bleibt dauerhaft bei ${card.holder_name || profileName(card.holder_id) || 'der Person'}.`, 'success');
+                    await refresh();
+                    window.refreshCloudInbox?.();
+                });
+                actions.append(fixedToggle);
                 const back = el('button', 'button-primary account-approve', 'Zurückgenommen');
                 back.type = 'button';
                 back.addEventListener('click', () => setFuelCard(card, null, back));
@@ -1825,7 +1840,7 @@
                 });
                 actions.append(nameInput, give, remove);
             }
-            row.append(pill(given(card) ? 'in Arbeit' : 'erledigt', given(card) ? (card.holder_id || !REMOTE_STATIONS.includes(card.holder_name) ? 'ausgegeben' : card.holder_name) : 'im Büro'), meta, actions);
+            row.append(pill(given(card) ? (card.permanent ? 'bekannt' : 'in Arbeit') : 'erledigt', given(card) ? (card.permanent ? 'dauerhaft' : (card.holder_id || !REMOTE_STATIONS.includes(card.holder_name) ? 'ausgegeben' : card.holder_name)) : 'im Büro'), meta, actions);
             return row;
         }));
         $('fuelLog').replaceChildren(...fuelLog.map(item => {

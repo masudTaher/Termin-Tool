@@ -145,8 +145,9 @@ const TerminCloud = (() => {
                 since: String(item.start_time || '').slice(0, 5), date: item.date, keep: keepsOvernight(item) || Boolean(item.emergency), reason: item.emergency ? 'Notdienst' : item.keep_until ? 'über Nacht erlaubt' : '' };
         }).sort((left, right) => Number(left.keep) - Number(right.keep) || String(left.name).localeCompare(String(right.name), 'de'));
         // R106: Tankkarten, die gerade nicht im Büro sind (bei einer Person oder an einem Standort) – für die Tankkarten-Glocke.
-        const fuelRows = await client.from('tt_fuel_cards').select('id, number, note, active, holder_id, holder_name, assigned_at').eq('active', true);
-        const fuelOut = fuelRows.error ? [] : fuelRows.data.filter(item => item.holder_id || String(item.holder_name || '').trim())
+        // R147: dauerhaft vergebene Karten (permanent) zählen nicht – die Person hat sie immer dabei.
+        const fuelRows = await client.from('tt_fuel_cards').select('*').eq('active', true);
+        const fuelOut = fuelRows.error ? [] : fuelRows.data.filter(item => (item.holder_id || String(item.holder_name || '').trim()) && !item.permanent)
             .map(item => ({ id: item.id, number: item.number || '', note: item.note || '', name: item.holder_name || 'Unbekannt', holderId: item.holder_id || null, place: !item.holder_id, since: item.assigned_at }))
             .sort((left, right) => Number(left.place) - Number(right.place) || String(left.name).localeCompare(String(right.name), 'de'));
         // R103: Problemmeldungen aus der App (Update 63) – offene zählen fürs Menü, ungesehene fürs Pop-up / die Glocke. Fehlt die Tabelle: leer.

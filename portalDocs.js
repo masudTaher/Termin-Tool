@@ -207,7 +207,7 @@ window.PortalDocs = (function () {
             if (editable(item)) {
                 const edit = el('button', 'button-secondary doc-edit', isReport ? 'Bearbeiten' : 'Neu scannen');
                 edit.type = 'button';
-                edit.title = isReport ? 'Bericht korrigieren oder ergänzen' : 'Die Seiten neu fotografieren – die neue Datei ersetzt die alte, das Büro prüft sie noch einmal';
+                edit.title = isReport ? 'Bericht korrigieren oder ergänzen' : 'Die Seiten neu fotografieren – die neue Datei ersetzt die alte in der Akte';
                 edit.addEventListener('click', () => { if (isReport) openReportDocument(item); else { pending = { replace: item }; core.goTo('docNew'); } });
                 side.append(edit);
                 if (!isReport) {
@@ -222,7 +222,8 @@ window.PortalDocs = (function () {
                 ask.addEventListener('click', () => requestEdit(item, ask));
                 side.append(ask);
             }
-            if (item.status === 'neu' && editable(item)) {
+            // R146: fotografierte Unterlagen liegen sofort im Archiv („geprüft“) – löschen geht trotzdem im Zeitfenster.
+            if ((item.status === 'neu' || (!isReport && item.status === 'geprüft')) && editable(item)) {
                 const remove = el('button', 'button-quiet-danger', 'Löschen');
                 remove.type = 'button';
                 remove.addEventListener('click', () => removeDocument(item, remove));
@@ -994,7 +995,7 @@ window.PortalDocs = (function () {
                 draft = null;
                 await load();
                 await core.showSuccess('Neu gesendet', `${session.kind}${source.patientName ? ` für ${source.patientName}` : ''}`);
-                toast('Unterlage neu gesendet – das Büro prüft sie noch einmal.', 'success');
+                toast('Unterlage neu gesendet – die neue Datei liegt jetzt in der Akte.', 'success');
                 core.goTo('docs');
                 return;
             }
@@ -1013,7 +1014,7 @@ window.PortalDocs = (function () {
             draft = null;
             await load();
             await core.showSuccess(session.requestId ? 'Danke!' : 'Gesendet', session.requestId ? 'Die neue Aufnahme ist angekommen.' : label);
-            toast(answered ? 'Unterlage gesendet. Die Bitte der Einsatzleitung konnte aber nicht als erledigt gemeldet werden – bitte gib kurz Bescheid.' : 'Unterlage gesendet. Danke!', answered ? 'info' : 'success');
+            toast(answered ? 'Unterlage gesendet. Die Bitte der Einsatzleitung konnte aber nicht als erledigt gemeldet werden – bitte gib kurz Bescheid.' : 'Unterlage gesendet – sie liegt jetzt in der Akte des Patienten. Danke!', answered ? 'info' : 'success');
             core.goTo(session.requestId ? 'vehicle' : 'docs');
         } catch (error) {
             const message = /does not exist|schema cache|bucket not found/i.test(error?.message || '')

@@ -573,8 +573,11 @@ if (!window.TerminContact) {
         const since = fuelCards[0].assigned_at ? new Date(fuelCards[0].assigned_at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
         const icon = svgSpan('fuel-card-icon', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12.500" rx="2"/><path d="M3 10h18M7 14.500h4"/></svg>');
         const text = el('span', 'fuel-card-text');
+        // R147: dauerhaft zugeteilte Karte – keine Rückgabe-Aufforderung.
+        const allFixed = fuelCards.every(card => card.permanent);
         text.append(el('strong', '', `${fuelCards.length === 1 ? 'Tankkarte' : 'Tankkarten'} ${numbers}`),
-            el('small', '', `${fuelCards.length === 1 ? 'ist' : 'sind'} bei dir${since ? ` (seit ${since})` : ''}. Bitte gib sie nach dem Einsatz im Büro zurück.`));
+            el('small', '', allFixed ? `${fuelCards.length === 1 ? 'ist' : 'sind'} dauerhaft bei dir – du musst sie nicht zurückgeben.` : `${fuelCards.length === 1 ? 'ist' : 'sind'} bei dir${since ? ` (seit ${since})` : ''}. Bitte gib sie nach dem Einsatz im Büro zurück.`));
+        if (allFixed) { banner.replaceChildren(icon, text); return; }
         // R97: Karte schon abgegeben? Dem Büro Bescheid sagen – es nimmt die Karte dann von deinem Namen.
         const back = el('button', 'button-secondary fuel-card-return', fuelCards.length === 1 ? 'Karte abgegeben – Büro informieren' : 'Karten abgegeben – Büro informieren');
         back.type = 'button';
