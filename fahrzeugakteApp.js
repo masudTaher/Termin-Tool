@@ -15,14 +15,17 @@
     // ---------- Unterreiter (R87): Übersicht · Fahrzeuge · Werkstatt · Fahrerakte · Heidelberg · Tankkarten · Archiv ----------
     // Die Abschnitte bleiben alle im Dokument (die Renderer schreiben weiter hinein); sichtbar ist nur der gewählte Reiter.
     const REMOTE_STATIONS = ['Heidelberg', 'Düsseldorf'];   // Standorte der Kollegen (Update 41, 56) – nicht zur Übernahme in Bonn
-    const STATION_TAB = { Heidelberg: 'heidelberg', Düsseldorf: 'duesseldorf' };
-    const FLEET_TABS = ['uebersicht', 'fahrzeuge', 'werkstatt', 'fahrerakte', 'heidelberg', 'duesseldorf', 'tankkarten', 'archiv'];
-    const FLEET_TAB_TITLE = { uebersicht: 'Fuhrpark', fahrzeuge: 'Fahrzeuge', werkstatt: 'Werkstatt', fahrerakte: 'Fahrerakte', heidelberg: 'Heidelberg', duesseldorf: 'Düsseldorf', tankkarten: 'Tankkarten', archiv: 'Fuhrpark-Archiv' };
+    // R149: Heidelberg und Düsseldorf stehen zusammen unter „Standorte“; alte Adressen (?ansicht=heidelberg) führen dorthin.
+    const STATION_TAB = { Heidelberg: 'standorte', Düsseldorf: 'standorte' };
+    const TAB_ALIAS = { heidelberg: 'standorte', duesseldorf: 'standorte' };
+    const FLEET_TABS = ['heute', 'uebersicht', 'fahrzeuge', 'werkstatt', 'fahrerakte', 'tankkarten', 'standorte', 'archiv'];
+    const FLEET_TAB_TITLE = { heute: 'Fuhrpark', uebersicht: 'Meldungen', fahrzeuge: 'Fahrzeuge', werkstatt: 'Werkstatt', fahrerakte: 'Fahrerakte', standorte: 'Heidelberg · Düsseldorf', tankkarten: 'Tankkarten', archiv: 'Fuhrpark-Archiv' };
+    const tabOf = name => TAB_ALIAS[name] || name;
     let fleetTab = (() => {
-        const wanted = new URLSearchParams(location.search).get('ansicht');
+        const wanted = tabOf(new URLSearchParams(location.search).get('ansicht'));
         if (FLEET_TABS.includes(wanted)) return wanted;
-        try { const saved = sessionStorage.getItem('fleet.tab'); if (FLEET_TABS.includes(saved)) return saved; } catch (error) { /* ohne Speicher */ }
-        return 'uebersicht';
+        try { const saved = tabOf(sessionStorage.getItem('fleet.tab')); if (FLEET_TABS.includes(saved)) return saved; } catch (error) { /* ohne Speicher */ }
+        return 'heute';
     })();
     function applyFleetTab() {
         document.body.dataset.view = fleetTab;
@@ -35,7 +38,7 @@
     function setFleetBadge(tab, count) {
         document.querySelectorAll(`[data-tab-badge="${tab}"], [data-nav-view-badge="${tab}"]`).forEach(badge => { badge.hidden = !count; badge.textContent = count ? String(count) : ''; });
     }
-    function showFleetTab(tab) { if (!FLEET_TABS.includes(tab)) return; fleetTab = tab; try { sessionStorage.setItem('fleet.tab', tab); } catch (error) { /* ohne Speicher */ } applyFleetTab(); }
+    function showFleetTab(tab) { tab = tabOf(tab); if (!FLEET_TABS.includes(tab)) return; fleetTab = tab; try { sessionStorage.setItem('fleet.tab', tab); } catch (error) { /* ohne Speicher */ } applyFleetTab(); }
     document.querySelectorAll('[data-fleet-tab]').forEach(button => button.addEventListener('click', () => showFleetTab(button.dataset.fleetTab)));
     // Unterpunkt im Menü: ohne Neuladen umschalten, Adresse mitführen (so bleibt der Bereich beim Aktualisieren erhalten).
     // Das Menü baut appShell.js erst beim DOMContentLoaded – also erst danach anbinden.
@@ -369,6 +372,16 @@
     const deleteAlert = item => deleteButton('Meldung löschen', `Diese Meldung wirklich löschen?\n\n${item.kind}${item.note ? ` – ${item.note}` : ''}\n\nDas lässt sich nicht rückgängig machen.`, () => removeRow('tt_alerts', item, [item.photo_path]));
 
     // ---------- Übersicht: offene Punkte über alle Fahrzeuge ----------
+    // Erinnerung direkt aufs Handy der Person (wenn sie Mitteilungen eingeschaltet hat).
+    async function remindDriver(item, button) {
+        const plate = vehicles.find(vehicle => vehicle.id === item.vehicle_id)?.plate || 'dein Fahrzeug';
+        if (button) button.disabled = true;
+        const result = await TerminCloud.callFunction({ action: 'notify', audience: 'einzeln', recipientIds: [item.driver_id], title: 'Fahrzeug zurückgeben', body: `Bitte gib ${plate} zurück und trag Kilometer, Tank und Parkort ein.` });
+        if (button) button.disabled = false;
+        if (!result.ok) showToast(`Erinnerung nicht gesendet: ${result.reason}`, 'error');
+        else showToast(result.data.sent ? `Erinnerung an ${item.driver_name} gesendet.` : `${item.driver_name} hat Mitteilungen noch nicht eingeschaltet – bitte anrufen.`, result.data.sent ? 'success' : 'info');
+    }
+
     function renderInbox() {
         const list = $('inboxList');
         list.replaceChildren();
@@ -449,13 +462,7 @@
             // Erinnerung direkt aufs Handy der Person (wenn sie Mitteilungen eingeschaltet hat).
             const remind = el('button', 'button-secondary fleet-end-button', 'Erinnern');
             remind.type = 'button';
-            remind.addEventListener('click', async () => {
-                remind.disabled = true;
-                const result = await TerminCloud.callFunction({ action: 'notify', audience: 'einzeln', recipientIds: [item.driver_id], title: 'Fahrzeug zurückgeben', body: `Bitte gib ${vehicleOf(item)?.plate || 'dein Fahrzeug'} zurück und trag Kilometer, Tank und Parkort ein.` });
-                remind.disabled = false;
-                if (!result.ok) showToast(`Erinnerung nicht gesendet: ${result.reason}`, 'error');
-                else showToast(result.data.sent ? `Erinnerung an ${item.driver_name} gesendet.` : `${item.driver_name} hat Mitteilungen noch nicht eingeschaltet – bitte anrufen.`, result.data.sent ? 'success' : 'info');
-            });
+            remind.addEventListener('click', () => remindDriver(item, remind));
             // Nicht zurückgegeben oder vergessen: Die Einsatzleitung trägt die Rückgabe selbst ein (Kilometer, Tank, Parkort) – mit Hinweis an die Person.
             const takeBack = el('button', 'button-primary fleet-office-return', 'Rückgabe eintragen');
             takeBack.type = 'button';
@@ -533,7 +540,184 @@
         rows.forEach((row, index) => { row.hidden = !inboxOpen && index >= LIMIT; });
         $('inboxMore').hidden = rows.length <= LIMIT;
         $('inboxMore').textContent = inboxOpen ? 'Weniger anzeigen' : `Alle ${rows.length} Punkte anzeigen`;
+        renderToday();
     }
+
+    // ---------- R149: „Heute“ – Schlüsselbrett und „Zu erledigen“ auf einem Bildschirm ----------
+    // Vorbild sind das Schlüsselbrett am Tresen einer Autovermietung und die Arbeitsliste einer Disposition:
+    // links jedes Auto als kleine Karte (Zustand = Farbe, Fahrer, seit wann, kleine Zeichen für Auffälligkeiten),
+    // rechts alles, was das Büro heute entscheiden oder abhaken muss – eine Zeile je Punkt mit dem wichtigsten Knopf.
+    let todayFilter = 'alle';
+    let todayQuery = '';
+    const DRIVER_NOTE_SHORT = { unsauber: 'nicht sauber übergeben', tank: 'Tank leer übergeben', schaden: 'Schaden nicht gemeldet' };
+    function todayTasks() {
+        const vehicleOf = item => vehicles.find(vehicle => vehicle.id === item.vehicle_id);
+        const plate = item => vehicleOf(item)?.plate || item.plate || 'Fahrzeug';
+        const now = new Date();
+        const tasks = [];
+        const button = (label, kind, run) => ({ label, kind, run });
+        openHandovers.filter(item => !item.emergency && !TerminCloud.keepsOvernight(item) && item.driver_id && (item.date < TerminCloud.todayIso() || now.getHours() >= 16))
+            .sort((left, right) => startOf(left) - startOf(right))
+            .forEach(item => tasks.push({
+                group: 'rueckgabe', vehicleId: item.vehicle_id, plate: plate(item), level: item.date < TerminCloud.todayIso() ? 2 : 1,
+                text: `${item.driver_name} · ${sinceText(item)}`,
+                actions: [button('Entscheiden …', 'primary', () => openDecide(item)), button('Rückgabe', 'secondary', () => openOfficeReturn(item)), button('Erinnern', 'quiet', node => remindDriver(item, node))]
+            }));
+        damages.filter(item => item.status === 'offen').forEach(item => tasks.push({
+            group: 'schaden', vehicleId: item.vehicle_id, plate: plate(item), level: 2, photos: damagePhotos(item),
+            text: [item.category || 'Schaden', item.zone, `${item.reporter_name || ''}, ${formatDate(item.created_at)}`].filter(Boolean).join(' · '),
+            actions: [button('Altschaden', 'primary', () => setDamageStatus(item, 'bekannt')), button('Akte', 'quiet', () => selectVehicle(item.vehicle_id, 'schaeden'))]
+        }));
+        alerts.filter(item => item.status === 'offen').forEach(item => tasks.push({
+            group: 'meldung', vehicleId: item.vehicle_id, plate: plate(item), level: 1, photos: item.photo_path ? [item.photo_path] : [],
+            text: [item.kind, item.note, `${item.reporter_name || ''}, ${formatDate(item.created_at)}`].filter(Boolean).join(' · '),
+            actions: [button('Erledigt', 'primary', () => resolveAlert(item, true)), button('Akte', 'quiet', () => selectVehicle(item.vehicle_id))]
+        }));
+        driverNotes.filter(item => !item.office_seen_at && !item.archived_at).forEach(item => tasks.push({
+            group: 'vorfahrer', vehicleId: item.vehicle_id, plate: plate(item), level: 1, photos: Array.isArray(item.photo_paths) ? item.photo_paths : [],
+            text: [`${DRIVER_NOTE_SHORT[item.kind] || DRIVER_NOTE_KIND[item.kind] || 'Hinweis'} – Vorfahrer ${item.driver_name || 'unbekannt'}`, item.text ? `„${item.text}“` : '', `von ${item.reporter_name || 'unbekannt'}`].filter(Boolean).join(' · '),
+            actions: [button('Gesehen', 'primary', node => markDriverNoteSeen(item, node)), button('Fahrerakte', 'quiet', () => openDriverFile(item.driver_id))]
+        }));
+        takeoverNotes.forEach(item => tasks.push({
+            group: 'hinweis', vehicleId: item.vehicle_id, plate: plate(item), level: 0,
+            text: `${item.driver_name}: „${item.start_note}“ · vorher ${item.previous_driver_name || 'unbekannt'}`,
+            actions: [button('Gelesen', 'primary', async node => { node.disabled = true; const { error } = await client.from('tt_handovers').update({ note_seen: true }).eq('id', item.id); if (error) { node.disabled = false; showToast(TerminCloud.germanError(error), 'error'); return; } await refresh(); })]
+        }));
+        const answered = window.PhotoRequest ? PhotoRequest.unseen().filter(item => item.kind === 'schaden' || item.kind === 'meldung') : [];
+        answered.forEach(request => {
+            const target = request.kind === 'schaden' ? damages.find(item => item.id === request.ref_id) : alerts.find(item => item.id === request.ref_id);
+            tasks.push({
+                group: 'foto', vehicleId: target?.vehicle_id, plate: target ? plate(target) : 'Foto', level: 0, photos: request.answer_paths || [],
+                text: `Neues Foto von ${request.profile_name || 'unbekannt'} · ${request.title || ''}${request.answer_note ? ` · „${request.answer_note}“` : ''}`,
+                actions: [button('Gesehen', 'primary', async node => { node.disabled = true; const error = await PhotoRequest.markSeen(request); if (error) { node.disabled = false; showToast(TerminCloud.germanError(error), 'error'); return; } renderInbox(); window.refreshCloudInbox?.(); })]
+            });
+        });
+        return tasks;
+    }
+    const TASK_GROUPS = [
+        ['rueckgabe', 'Nicht zurückgegeben', 'Hier entscheidest du: bleibt beim Fahrer, woanders abgegeben oder Rückgabe eintragen.'],
+        ['schaden', 'Neue Schäden', ''],
+        ['meldung', 'Offene Meldungen', ''],
+        ['vorfahrer', 'Meldungen über den Vorfahrer', ''],
+        ['hinweis', 'Hinweise zur Übernahme', ''],
+        ['foto', 'Neue Fotos', '']
+    ];
+    function keyTile(vehicle, facts) {
+        const tile = el('button', `key-tile${vehicle.id === selectedId ? ' is-active' : ''}`);
+        tile.type = 'button';
+        tile.dataset.state = facts.status;
+        if (facts.overdue) tile.dataset.overdue = String(facts.overdue);
+        const top = el('span', 'key-top');
+        top.append(el('strong', 'key-plate', vehicle.plate), el('small', 'key-model', facts.model === 'Ohne Modell' ? (vehicle.body || '') : [facts.model.replace('Mercedes ', ''), vehicle.body].filter(Boolean).join(' ')));
+        tile.append(top);
+        const who = el('span', 'key-who');
+        if (facts.holder) {
+            // kurz: „07:00 Uhr · 4 Std 10 Min“, von einem früheren Tag „Mi. 07:00 · 1 Tag“
+            const start = startOf(facts.holder);
+            const time = String(facts.holder.start_time || '').slice(0, 5);
+            const since = facts.holder.date === TerminCloud.todayIso() ? `${time} Uhr` : `${start.toLocaleDateString('de-DE', { weekday: 'short' })} ${time}`;
+            who.append(el('b', null, facts.holder.driver_name), el('small', facts.overdue ? 'is-overdue' : '', `${since} · ${durationText(facts.minutesOut)}${facts.holder.emergency ? ' · Notdienst' : TerminCloud.keepsOvernight(facts.holder) ? ' · über Nacht' : ''}`));
+        } else if (facts.status === 'werkstatt') {
+            who.append(el('b', null, vehicle.service_status === 'gesperrt' ? 'Gesperrt' : 'Bei ATU / Werkstatt'), el('small', null, [vehicle.service_note, vehicle.service_until ? `zurück etwa ${formatDate(vehicle.service_until)}` : ''].filter(Boolean).join(' · ')));
+        } else if (facts.status === 'reserviert') {
+            who.append(el('b', null, `für ${reservedName(vehicle)}`), el('small', null, vehicle.parking || 'hier bei uns'));
+        } else {
+            who.append(el('b', null, vehicle.parking || 'hier bei uns'), el('small', null, facts.last ? `zuletzt ${String(facts.last.driver_name || '').split(' ')[0]}, ${formatDate(facts.last.end_date || facts.last.date)}` : ''));
+        }
+        tile.append(who);
+        const flags = flagIcons(vehicle, facts);
+        if (vehicle.fuel != null && vehicle.fuel <= 1) { const low = el('span', 'row-flag'); low.dataset.kind = 'gelb'; low.title = `Tank ${FUEL[vehicle.fuel]}`; low.innerHTML = svgIcon('<path d="M5 20V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14"/><path d="M3 20h14M15 9h2.500a1.500 1.500 0 0 1 1.500 1.500V16a1.500 1.500 0 0 0 3 0v-5.500L19.500 8"/><path d="M8 12h4"/>'); flags.append(low); }
+        if (flags.children.length) tile.append(flags);
+        tile.setAttribute('aria-label', `${vehicle.plate}, ${STATE[facts.status].label}${facts.holder ? `, ${facts.holder.driver_name}` : ''} – Akte öffnen`);
+        tile.addEventListener('click', () => selectVehicle(vehicle.id));
+        return tile;
+    }
+    function renderToday() {
+        if (!$('todayBoard')) return;
+        const all = vehicles.filter(vehicle => stationOf(vehicle) === 'Bonn').map(vehicle => ({ vehicle, facts: vehicleFacts(vehicle) }));
+        const count = key => all.filter(item => item.facts.status === key).length;
+        const late = all.filter(item => item.facts.overdue).length;
+        // Zustandszahlen oben – ein Klick filtert die Tafel
+        const states = $('todayStates');
+        states.replaceChildren(...[{ key: 'alle', label: 'Alle', count: all.length }, ...STATES.map(state => ({ key: state.key, label: state.key === 'ausgegeben' ? 'Unterwegs' : state.label, count: count(state.key), icon: state.icon }))].map(entry => {
+            const node = el('button', 'today-state');
+            node.type = 'button';
+            node.dataset.state = entry.key;
+            node.setAttribute('aria-pressed', String(todayFilter === entry.key));
+            if (entry.icon) node.innerHTML = svgIcon(entry.icon);
+            node.append(el('b', null, String(entry.count)), el('span', null, entry.label));
+            if (entry.key === 'ausgegeben' && late) node.append(el('i', 'today-late', `${late} überfällig`));
+            node.addEventListener('click', () => { todayFilter = todayFilter === entry.key && entry.key !== 'alle' ? 'alle' : entry.key; renderToday(); });
+            return node;
+        }));
+        const board = $('todayBoard');
+        board.replaceChildren();
+        const query = fold(todayQuery);
+        const matches = ({ vehicle, facts }) => !query || query.split(/\s+/).filter(Boolean).every(word => fold([vehicle.plate, String(vehicle.plate || '').replace(/[\s-]/g, ''), vehicle.brand, vehicle.body, facts.holder?.driver_name, reservedName(vehicle), vehicle.parking].filter(Boolean).join(' ')).includes(word));
+        if (!all.length) board.append(el('p', 'directory-empty', 'Noch keine Fahrzeuge. Lege das erste Fahrzeug mit „+ Fahrzeug“ an.'));
+        let shownAny = false;
+        STATES.forEach(state => {
+            if (todayFilter !== 'alle' && todayFilter !== state.key) return;
+            const entries = sortEntries(all.filter(item => item.facts.status === state.key && matches(item)), state.key);
+            if (!entries.length) return;
+            shownAny = true;
+            const lane = el('section', 'key-lane');
+            lane.dataset.group = state.key;
+            const head = el('h3', 'key-lane-head');
+            head.innerHTML = svgIcon(state.icon);
+            head.append(el('span', null, state.key === 'ausgegeben' ? 'Unterwegs' : state.label), el('b', null, String(entries.length)));
+            if (state.key === 'ausgegeben') { const lateHere = entries.filter(item => item.facts.overdue).length; if (lateHere) head.append(el('small', 'is-overdue', `${lateHere} Rückgabe${lateHere === 1 ? '' : 'n'} offen`)); }
+            if (state.key === 'frei') head.append(el('small', null, [...new Set(entries.map(item => item.facts.model))].map(model => `${entries.filter(item => item.facts.model === model).length} × ${model}`).join(' · ')));
+            const tiles = el('div', 'key-tiles');
+            entries.forEach(({ vehicle, facts }) => tiles.append(keyTile(vehicle, facts)));
+            lane.append(head, tiles);
+            board.append(lane);
+        });
+        if (all.length && !shownAny) board.append(el('p', 'directory-empty', query ? `Kein Fahrzeug passt zu „${todayQuery}“.` : todayFilter === 'frei' ? 'Gerade ist kein Fahrzeug frei.' : 'In diesem Zustand ist gerade kein Fahrzeug.'));
+
+        // Rechts: Zu erledigen
+        const tasks = todayTasks();
+        setFleetBadge('heute', 0);
+        $('todayTasksCount').textContent = tasks.length ? String(tasks.length) : '';
+        $('todayTasksCount').hidden = !tasks.length;
+        $('todayAllTasks').hidden = !tasks.length;
+        const list = $('todayTaskList');
+        list.replaceChildren();
+        if (!tasks.length) { list.append(el('p', 'today-empty', 'Alles erledigt – es gibt nichts Offenes.')); return; }
+        TASK_GROUPS.forEach(([key, label, hint]) => {
+            const items = tasks.filter(task => task.group === key);
+            if (!items.length) return;
+            const group = el('section', 'task-group');
+            group.dataset.group = key;
+            const head = el('h4', 'task-group-head');
+            head.append(el('span', null, label), el('b', null, String(items.length)));
+            group.append(head);
+            if (hint) group.append(el('p', 'task-group-hint', hint));
+            items.forEach(task => {
+                const row = el('div', 'task-row');
+                row.dataset.level = String(task.level);
+                const main = el('button', 'task-main');
+                main.type = 'button';
+                main.title = 'Akte öffnen';
+                main.append(el('strong', null, task.plate), el('small', null, task.text));
+                main.addEventListener('click', () => { if (task.vehicleId) selectVehicle(task.vehicleId); });
+                const actions = el('span', 'task-actions');
+                if (task.photos?.length) actions.append(photoButtons(task.photos));
+                task.actions.forEach(action => {
+                    const node = el('button', action.kind === 'primary' ? 'button-primary' : action.kind === 'secondary' ? 'button-secondary' : 'button-quiet', action.label);
+                    node.type = 'button';
+                    node.addEventListener('click', () => action.run(node));
+                    actions.append(node);
+                });
+                row.append(main, actions);
+                group.append(row);
+            });
+            list.append(group);
+        });
+    }
+    $('todaySearch')?.addEventListener('input', event => { todayQuery = event.target.value.trim(); renderToday(); });
+    $('todayAdd')?.addEventListener('click', () => $('vehicleAddOpen')?.click());
+    $('todayAllTasks')?.addEventListener('click', () => { inboxOpen = true; renderInbox(); showFleetTab('uebersicht'); try { history.replaceState(null, '', '?ansicht=uebersicht'); } catch (error) { /* ohne Adresse */ } window.scrollTo({ top: 0 }); });
 
     // ---------- Fahrzeugbild: eigenes Foto, sonst die schwarze Zeichnung passend zur Bauart ----------
     function fillArt(node, vehicle) {

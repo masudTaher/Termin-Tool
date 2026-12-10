@@ -121,13 +121,14 @@
         // R109: Jeder Bereich des Fuhrparks ist ein eigener Punkt im Menü – kein Aufklappen mehr. Alle öffnen fahrzeugakte.html
         // mit ?ansicht=<Bereich>; auf der Seite selbst schaltet ein Klick ohne Neuladen um (fahrzeugakteApp.js).
         { group: 'Fahrzeuge', items: [
-            { page: 'fahrzeugakte', view: 'uebersicht', href: 'fahrzeugakte.html?ansicht=uebersicht', label: 'Fuhrpark', icon: ICONS.car, hint: 'Meldungen und offene Punkte' },
-            { page: 'fahrzeugakte', view: 'fahrzeuge', href: 'fahrzeugakte.html?ansicht=fahrzeuge', label: 'Fahrzeuge', icon: ICONS.folder, hint: 'Akte je Fahrzeug' },
+            // R149: „Fuhrpark“ ist die Tafel (Heute), „Meldungen“ die ausführliche Liste; Heidelberg und Düsseldorf zusammen unter „Standorte“.
+            { page: 'fahrzeugakte', view: 'heute', href: 'fahrzeugakte.html?ansicht=heute', label: 'Fuhrpark', icon: ICONS.car, hint: 'Schlüsselbrett und Zu erledigen' },
+            { page: 'fahrzeugakte', view: 'uebersicht', href: 'fahrzeugakte.html?ansicht=uebersicht', label: 'Meldungen', icon: ICONS.message, hint: 'Alle offenen Punkte mit Details' },
+            { page: 'fahrzeugakte', view: 'fahrzeuge', href: 'fahrzeugakte.html?ansicht=fahrzeuge', label: 'Fahrzeuge', icon: ICONS.folder, hint: 'Große Karten oder Liste, Akte je Fahrzeug' },
             { page: 'fahrzeugakte', view: 'werkstatt', href: 'fahrzeugakte.html?ansicht=werkstatt', label: 'Werkstatt', icon: ICONS.tool, hint: 'Reifen, ATU, Prüfpunkte' },
             { page: 'fahrzeugakte', view: 'fahrerakte', href: 'fahrzeugakte.html?ansicht=fahrerakte', label: 'Fahrerakte', icon: ICONS.people, hint: 'Meldungen über Vorfahrer' },
-            { page: 'fahrzeugakte', view: 'heidelberg', href: 'fahrzeugakte.html?ansicht=heidelberg', label: 'Heidelberg', icon: ICONS.pin, hint: 'Fahrzeuge der Kollegen dort' },
-            { page: 'fahrzeugakte', view: 'duesseldorf', href: 'fahrzeugakte.html?ansicht=duesseldorf', label: 'Düsseldorf', icon: ICONS.pin, hint: 'Fahrzeuge der Kollegen dort' },
             { page: 'fahrzeugakte', view: 'tankkarten', href: 'fahrzeugakte.html?ansicht=tankkarten', label: 'Tankkarten', icon: ICONS.card, hint: 'Wer hat welche Karte' },
+            { page: 'fahrzeugakte', view: 'standorte', href: 'fahrzeugakte.html?ansicht=standorte', label: 'Heidelberg · Düsseldorf', icon: ICONS.pin, hint: 'Fahrzeuge der Kollegen dort' },
             { page: 'fahrzeugakte', view: 'archiv', href: 'fahrzeugakte.html?ansicht=archiv', label: 'Fuhrpark-Archiv', icon: ICONS.archive, hint: 'Abgegebene Fahrzeuge' },
             { page: 'fahrzeuge', href: 'fahrzeuge.html', label: 'Übergaben', icon: ICONS.swap, hint: 'Wer hat welches Auto' }
         ] },
@@ -158,9 +159,9 @@
         // Der erste Bereich („Fuhrpark“) trägt data-nav="fahrzeugakte" und bekommt so das Zählerschild aus dem Eingang; Werkstatt und
         // Fahrerakte zählen ihre offenen Punkte selbst (data-nav-view-badge).
         const isCurrent = item => item.page === current && (!item.view || item.view === (wantedView || ''));
-        const navKey = item => (item.view && item.view !== 'uebersicht' ? `${item.page}-${item.view}` : item.page);
+        const navKey = item => (item.view && item.view !== 'heute' ? `${item.page}-${item.view}` : item.page);   // R149: der erste Bereich ist „Heute“
         const viewAttrs = item => (item.view ? ` data-nav-view="${item.view}"` : '');
-        const viewBadge = item => (item.view && ['werkstatt', 'fahrerakte'].includes(item.view) ? `<b class="nav-badge" data-nav-view-badge="${item.view}" hidden></b>` : '');
+        const viewBadge = item => (item.view && ['uebersicht', 'werkstatt', 'fahrerakte'].includes(item.view) ? `<b class="nav-badge" data-nav-view-badge="${item.view}" hidden></b>` : '');
         const nav = document.createElement('aside');
         nav.className = 'app-nav';
         nav.innerHTML = `
