@@ -212,6 +212,21 @@ window.PortalRecord = (() => {
                     iconButton('record-action', 'share', 'Weiterleiten', button => share([doc], button)), iconButton('record-action', 'print', 'Drucken', button => print(doc, button)));
                 body.append(actions);
             } else if (!clean(doc.body)) body.append(el('p', 'record-note', 'Zu diesem Eintrag gibt es keine Datei.'));
+            // R143: Zu diesem Termin etwas ergänzen (weitere Unterlage) – oder die eigene Unterlage bearbeiten.
+            if (state.onAdd || (state.onEdit && doc.mine && doc.status !== 'archiv')) {
+                const more = el('div', 'record-actions record-actions-add');
+                if (state.onEdit && doc.mine && doc.status !== 'archiv') {
+                    const edit = el('button', 'button-secondary record-edit', 'Bearbeiten / korrigieren'); edit.type = 'button';
+                    edit.addEventListener('click', () => { const handler = state.onEdit; close(); handler(doc); });
+                    more.append(edit);
+                }
+                if (state.onAdd) {
+                    const add = el('button', 'button-quiet record-add-here', 'Unterlage zu diesem Termin hinzufügen'); add.type = 'button';
+                    add.addEventListener('click', () => { const handler = state.onAdd; const source = { patientNr: state.patientNr, patientName: state.patientName, date: day || new Date().toLocaleDateString('sv-SE'), doctor: clean(doc.doctor) || state.jobDoctor || '' }; close(); handler(source); });
+                    more.append(add);
+                }
+                body.append(more);
+            }
             item.append(body);
         }
         return item;
@@ -255,11 +270,11 @@ window.PortalRecord = (() => {
     }
     function onKey(event) { if (event.key === 'Escape' && !document.querySelector('dialog[open]')) { event.preventDefault(); close(); } }
 
-    function open({ docs = [], patientNr = '', patientName = '', jobDoctor = '', toast = null } = {}) {
+    function open({ docs = [], patientNr = '', patientName = '', jobDoctor = '', toast = null, onAdd = null, onEdit = null } = {}) {
         if (root) close();
         let order = 'datum';
         try { const saved = localStorage.getItem(ORDER_KEY); if (ORDERS.some(([key]) => key === saved)) order = saved; } catch (error) { /* bleibt bei Datum */ }
-        state = { docs: [...docs], patientNr: clean(patientNr), patientName: clean(patientName), jobDoctor: clean(jobDoctor), toast, group: 'alle', order, query: '', openId: '', picking: false, picked: new Set() };
+        state = { docs: [...docs], patientNr: clean(patientNr), patientName: clean(patientName), jobDoctor: clean(jobDoctor), toast, onAdd, onEdit, group: 'alle', order, query: '', openId: '', picking: false, picked: new Set() };
         // Aufgeklappt beginnt die neueste Unterlage mit Datei – so sieht man gleich, was sich damit tun lässt.
         state.openId = ([...state.docs].sort(byDay).find(doc => doc.file_path) || {}).id || '';
         root = el('div', 'record-sheet');
@@ -298,6 +313,13 @@ window.PortalRecord = (() => {
         pick.type = 'button';
         pick.addEventListener('click', () => { state.picking = !state.picking; state.picked.clear(); render(); });
         line.append(el('span', 'record-line-label', 'Ordnen nach'), orders, el('span', 'record-count'), pick);
+        // R143: Neue Unterlage zu diesem Patienten (Bericht, Rezept, Arztbrief …) – wer sie hochlädt, steht später an der Unterlage.
+        if (state.onAdd) {
+            const add = el('button', 'button-primary record-add', 'Unterlage zu diesem Patienten hinzufügen');
+            add.type = 'button';
+            add.addEventListener('click', () => { const source = { patientNr: state.patientNr, patientName: state.patientName, date: new Date().toLocaleDateString('sv-SE'), doctor: state.jobDoctor || '' }; close(); state = null; onAdd(source); });
+            line.append(add);
+        }
         tools.append(search, groups, line);
         const list = el('ul', 'record-list');
         const bar = el('div', 'record-bar');

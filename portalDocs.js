@@ -171,6 +171,7 @@ window.PortalDocs = (function () {
             if (title !== month) { month = title; const head = el('li', 'doc-month'); head.append(el('strong', '', title)); rows.push(head); }
             const entry = el('li', 'directory-entry damage-entry sent-doc');
             entry.dataset.id = item.id;
+            entry.dataset.id = item.id;
             const text = el('span', 'directory-entry-name');
             const isReport = item.kind === REPORT_KIND;
             const who = isReport ? [item.companion_name ? `für Begleitperson ${item.companion_name}` : '', item.patient_name ? (item.companion_name ? `Hauptpatient/in ${item.patient_name}` : item.patient_name) : '', item.patient_nr ? `Patient ${item.patient_nr}` : '', `Termin ${dayText(item.date)}`].filter(Boolean).join(' · ') : [item.patient_nr ? `Patient ${item.patient_nr}` : '', item.patient_name].filter(Boolean).join(' · ');
@@ -372,6 +373,50 @@ window.PortalDocs = (function () {
             .sort((left, right) => right.date.localeCompare(left.date) || String(left.time).localeCompare(String(right.time)));
     }
 
+    // R143: Alle eigenen Termine bis heute (neueste zuerst) – zum Nachreichen einer Unterlage, egal wie lange der Termin her ist.
+    function allJobs() {
+        return core.jobs().filter(job => !job.cancelled && job.response !== 'abgesagt' && job.date <= today())
+            .sort((left, right) => right.date.localeCompare(left.date) || String(right.time).localeCompare(String(left.time)));
+    }
+    // Suche + Sortierung über alle Termine; mehrere Suchwörter gleichzeitig (z. B. Name und Monat).
+    function jobFinder(jobs, jobCard) {
+        const wrap = el('div', 'doc-finder');
+        const search = el('input', 'doc-finder-search');
+        search.type = 'search'; search.placeholder = 'Suchen: Patient, Nummer, Arzt, Datum (z. B. 03.11.)'; search.autocomplete = 'off';
+        search.setAttribute('aria-label', 'Termine durchsuchen');
+        const order = el('select', 'doc-finder-order');
+        [['datum', 'Datum (neueste zuerst)'], ['datumalt', 'Datum (älteste zuerst)'], ['patient', 'Patient (A–Z)'], ['nummer', 'Patientennummer'], ['arzt', 'Arzt / Praxis (A–Z)']].forEach(([value, label]) => { const option = el('option', '', label); option.value = value; order.append(option); });
+        order.setAttribute('aria-label', 'Sortieren nach');
+        const months = el('select', 'doc-finder-month');
+        const allMonths = [...new Set(jobs.map(job => String(job.date).slice(0, 7)))].sort().reverse();
+        const monthOption = (value, label) => { const option = el('option', '', label); option.value = value; months.append(option); };
+        monthOption('', 'Alle Monate');
+        allMonths.forEach(month => monthOption(month, new Date(`${month}-01T00:00:00`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })));
+        months.setAttribute('aria-label', 'Monat');
+        const count = el('p', 'doc-finder-count');
+        const list = el('div', 'doc-finder-list');
+        const fold = value => String(value || '').toLocaleLowerCase('de-DE').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const rows = jobs.map(job => { const source = sourceOf(job); return { job, source, text: fold([source.patientName, source.patientNr, source.doctor, source.title, dayText(job.date), job.date, source.time].join(' ')) }; });
+        const render = () => {
+            const words = fold(search.value).split(/\s+/).filter(Boolean);
+            let shown = rows.filter(row => (!months.value || String(row.job.date).startsWith(months.value)) && words.every(word => row.text.includes(word)));
+            const by = { datum: (a, b) => b.job.date.localeCompare(a.job.date) || String(b.job.time).localeCompare(String(a.job.time)), datumalt: (a, b) => a.job.date.localeCompare(b.job.date) || String(a.job.time).localeCompare(String(b.job.time)),
+                patient: (a, b) => a.source.patientName.localeCompare(b.source.patientName, 'de') || b.job.date.localeCompare(a.job.date), nummer: (a, b) => a.source.patientNr.localeCompare(b.source.patientNr, 'de', { numeric: true }) || b.job.date.localeCompare(a.job.date),
+                arzt: (a, b) => a.source.doctor.localeCompare(b.source.doctor, 'de') || b.job.date.localeCompare(a.job.date) }[order.value] || (() => 0);
+            shown = [...shown].sort(by);
+            count.textContent = shown.length === rows.length ? `${rows.length} ${rows.length === 1 ? 'Termin' : 'Termine'}` : `${shown.length} von ${rows.length} Terminen`;
+            list.replaceChildren(...shown.slice(0, 150).map(row => jobCard(row.job)));
+            if (!shown.length) list.append(el('p', 'directory-empty', 'Kein Termin passt zur Suche.'));
+            if (shown.length > 150) list.append(el('p', 'directory-empty', `Nur die ersten 150 – bitte die Suche eingrenzen (${shown.length} Treffer).`));
+        };
+        search.addEventListener('input', render); order.addEventListener('change', render); months.addEventListener('change', render);
+        const tools = el('div', 'doc-finder-tools'); tools.append(search, months, order);
+        wrap.append(tools, count, list);
+        render();
+        window.setTimeout(() => search.focus({ preventScroll: true }), 50);
+        return wrap;
+    }
+
     function startWizard() {
         if (!wizard) wizard = core.makeWizard('doc', 4, leaveWizard);
         stopOcr();
@@ -406,10 +451,12 @@ window.PortalDocs = (function () {
         const earlier = all.filter(job => job.date !== today());
         list.replaceChildren(...todays.map(jobCard));
         if (!todays.length) list.append(el('p', 'directory-empty doc-no-today', 'Für heute steht kein Termin in der App.'));
-        if (earlier.length) {
-            const more = el('button', 'link-button doc-earlier', `Termine der letzten Tage anzeigen (${earlier.length})`);
+        // R143: Alle bisherigen Termine (nicht nur die letzten Tage) – mit Suche und Sortierung nach Datum, Patient, Nummer oder Arzt.
+        const everything = allJobs();
+        if (everything.length) {
+            const more = el('button', 'link-button doc-earlier', `Alle Termine anzeigen und suchen (${everything.length})`);
             more.type = 'button';
-            more.addEventListener('click', () => { more.replaceWith(...earlier.map(jobCard)); });
+            more.addEventListener('click', () => { more.replaceWith(jobFinder(everything, jobCard)); });
             list.append(more);
         }
         const other = el('button', 'car-card doc-job doc-job-other');
@@ -432,6 +479,10 @@ window.PortalDocs = (function () {
             $('docCameraLabel').textContent = 'Seite fotografieren';
             wizard.show(3);
             toast(`Du scannst „${item.kind}“ für ${item.patient_name || `Patient ${item.patient_nr}`} neu – die neue Datei ersetzt die bisherige.`, 'info');
+        } else if (direct?.source) {
+            // R143: Aus der Akte: Patient und Termin stehen fest – gleich die Art wählen.
+            chooseSource(direct.source);
+            toast(`Neue Unterlage für ${direct.source.patientName || `Patient ${direct.source.patientNr}`}${direct.source.date ? ` zum ${dayText(direct.source.date)}` : ''} – Art wählen und scannen.`, 'info');
         } else if (direct?.retake) {
             // Die Einsatzleitung bittet um eine neue Aufnahme: Patient, Arzt, Datum und Art sind schon bekannt.
             const known = direct.retake.context || {};
@@ -1316,7 +1367,21 @@ window.PortalDocs = (function () {
         }
     });
 
-    return { load, open, startWizard: () => startWizard(), startFor: item => { pending = item; core.goTo('docNew'); },
+    // R143: Aus der Akte heraus – neue Unterlage zu Patient/Termin (Patient, Datum, Arzt schon bekannt; Art wählen, scannen).
+    function addFor(source) {
+        pending = { source: { assignmentId: null, appointmentId: null, date: source.date || today(), time: '', patientNr: String(source.patientNr || '').trim(), patientName: String(source.patientName || '').trim(), patientBirth: '', doctor: String(source.doctor || '').trim(), title: '' } };
+        core.goTo('docNew');
+    }
+    // Eigene Unterlage aus der Akte heraus bearbeiten: Bericht → Formular; sonst zur Liste (dort „Neu scannen“ / „Hinweis ändern“).
+    function editDocument(doc) {
+        const item = documents.find(entry => entry.id === doc.id);
+        if (!item) { toast('Diese Unterlage steht nicht in deiner Liste – vielleicht hat sie jemand anderes hochgeladen.', 'info'); return; }
+        if (item.kind === REPORT_KIND) { openReportDocument(item); return; }
+        core.goTo('docs');
+        window.setTimeout(() => { const row = document.querySelector(`#docList [data-id="${CSS.escape(item.id)}"]`); row?.scrollIntoView({ block: 'center', behavior: 'smooth' }); row?.classList.add('is-focus'); window.setTimeout(() => row?.classList.remove('is-focus'), 6000); }, 300);
+        toast('Hier kannst du die Unterlage neu scannen oder den Hinweis ändern.', 'info');
+    }
+    return { load, open, startWizard: () => startWizard(), startFor: item => { pending = item; core.goTo('docNew'); }, addFor, editDocument,
         // Bericht zu einem bestimmten Auftrag schreiben (z. B. nach einer Berichtsanfrage der PR, Update 51)
         reportFor: assignmentId => { reportJobId = assignmentId; core.goTo('docReport'); }, startRetake: request => { pending = { retake: request }; core.goTo('docNew'); }, openReport: () => openReport(), state: () => ({ documents, draft }),
         // Erledigte Termine eines Tages, zu denen noch kein Bericht geschrieben ist (ausgefallene zählen nicht).

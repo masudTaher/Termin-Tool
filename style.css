@@ -3846,3 +3846,19 @@ body.urgent-shown .fuel-bell { top: calc(64px + env(safe-area-inset-top, 0px)); 
 .pay-close-col { display: grid; gap: 8px; align-content: start; }
 .pay-close-col h4 { margin: 0; font-size: .95rem; }
 .month-check-step.is-focus { outline: 3px solid var(--accent, #0a84d6); outline-offset: 4px; border-radius: 12px; }
+
+/* R143: Alle Termine beim Scannen – Suche, Monat, Sortierung */
+.doc-finder { display: grid; gap: 8px; margin: 6px 0 4px; }
+.doc-finder-tools { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.doc-finder-tools input, .doc-finder-tools select { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; }
+@media (min-width: 640px) { .doc-finder-tools { grid-template-columns: 2fr 1fr 1fr; } }
+.doc-finder-count { margin: 0; color: var(--muted); font-size: .86rem; font-weight: 600; }
+.doc-finder-list { display: grid; gap: 8px; }
+/* R143: Akte – Unterlage hinzufügen / eigene bearbeiten */
+.record-add { margin-inline-start: auto; }
+.record-actions-add { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.sent-doc.is-focus { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 12px; }
+/* R143: Patient und Aktennummer im Auftrag deutlich größer */
+.job-patient { font-size: 1.35rem; line-height: 1.25; }
+.job-chip.job-record-no { font-size: 1.05rem; padding: 4px 12px; background: var(--brand-soft); color: var(--ink); }
+.job-mini-patient { font-size: 1.05rem; font-weight: 700; }

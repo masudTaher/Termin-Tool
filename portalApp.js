@@ -1199,7 +1199,7 @@ if (!window.TerminContact) {
             const content = el('div', 'job-section-content');
             content.append(el('span', 'job-section-title', facts['Hauptpatient/in'] ? 'Hauptpatient/in' : 'Patient/in'), el('strong', 'job-patient', patient));
             if (facts['Geburtsdatum']) content.append(el('span', 'job-chip job-birth', `geb. ${facts['Geburtsdatum']}`));
-            if (facts['Aktennummer']) content.append(el('span', 'job-chip', `Aktennummer ${facts['Aktennummer']}`));
+            if (facts['Aktennummer']) content.append(el('span', 'job-chip job-record-no', `Aktennummer ${facts['Aktennummer']}`));   // R143: groß
             if (facts['Termin für Begleitperson']) content.append(jobField('Termin für Begleitperson', facts['Termin für Begleitperson']));
             const contact = sections.find(section => /PATIENTENKONTAKT/.test(section.title));
             if (contact) content.append(...patientContactRows(contact.fields));
@@ -1839,7 +1839,8 @@ if (!window.TerminContact) {
         const box = document.createElement('details');
         box.className = 'job-prior';
         box.hidden = true;                       // erscheint erst, wenn klar ist, dass es etwas zu zeigen gibt
-        const summary = el('summary', '', 'Frühere Unterlagen zum Patienten');
+        // R143: zugeklappt – ein Knopf „Ältere Berichte lesen“, erst dann die Unterlagen (kein langes Scrollen).
+        const summary = el('summary', '', 'Ältere Berichte und Unterlagen lesen');
         const count = el('b', 'count-badge job-prior-count');
         count.hidden = true;
         summary.append(count);
@@ -1864,7 +1865,9 @@ if (!window.TerminContact) {
                 button.type = 'button';
                 button.addEventListener('click', () => {
                     const facts = parseJobMessage(item.message)?.facts || {};
-                    window.PortalRecord?.open({ docs, patientNr: result.patient_nr, patientName: facts['Patient/in'] || facts['Hauptpatient/in'] || '', jobDoctor, toast });
+                    window.PortalRecord?.open({ docs, patientNr: result.patient_nr, patientName: facts['Patient/in'] || facts['Hauptpatient/in'] || '', jobDoctor, toast,
+                        // R143: Aus der Akte heraus eine Unterlage zu einem Termin hinzufügen oder die eigene bearbeiten.
+                        onAdd: source => window.PortalDocs?.addFor?.(source), onEdit: doc => window.PortalDocs?.editDocument?.(doc) });
                 });
                 return button;
             };
@@ -1899,8 +1902,8 @@ if (!window.TerminContact) {
                 });
             }
             body.replaceChildren(...nodes);
-            // Von selbst aufgeklappt, solange der Auftrag noch bevorsteht – außer der Dolmetscher hat es selbst zugeklappt.
-            box.open = priorOpen.has(item.id) ? priorOpen.get(item.id) : !jobStarted(item) && !jobFinished(item);
+            // R143: Immer zugeklappt, bis man „Ältere Berichte lesen“ antippt (bleibt offen, solange die Seite offen ist).
+            box.open = priorOpen.has(item.id) ? priorOpen.get(item.id) : false;
         };
         const ensure = async () => {
             const cached = priorCache.get(item.id);
@@ -2107,13 +2110,12 @@ if (!window.TerminContact) {
         // Zugesagt: frühere Unterlagen zum Patienten (Berichte der Kollegen, Arztberichte, Rezepte) – zur Vorbereitung.
         // R142: ganz unten – zuerst der Termin selbst (Patient, Praxis, Adresse, Zeit), erst danach die früheren Berichte.
         const prior = priorBox(item, place);
-        if (prior) rest.append(prior.node);
         card.append(top, step, rest);
         if (declined || jobStorno(item)) card.classList.add('is-closed');
         if (foldable) {
             card.classList.add('is-foldable');
             const patientName = parsed?.facts['Patient/in'] || parsed?.facts['Hauptpatient/in'] || '';
-            if (patientName) main.append(el('span', 'job-mini-patient', patientName));
+            if (patientName) main.append(el('span', 'job-mini-patient', `${patientName}${parsed?.facts['Aktennummer'] ? ` · Nr. ${parsed.facts['Aktennummer']}` : ''}`));   // R143: mit Aktennummer, größer
             const miniTeam = jobTeam(parseJobMessage(item.message));
             if (item.office_note || item.attachment_path || miniTeam) main.append(el('span', 'job-mini-note', [miniTeam ? `mit ${miniTeam.partner}` : '', item.office_note ? 'Hinweis der Einsatzleitung' : '', item.attachment_path ? 'Anhang' : ''].filter(Boolean).join(' · ')));
             if (jobStorno(item)) main.append(el('span', 'job-mini-state job-mini-storno', jobAlone(item) ? 'Abgeschlossen' : 'Fällt aus · abgeschlossen'));
@@ -2167,6 +2169,7 @@ if (!window.TerminContact) {
         // Ganz unten, weil selten gebraucht: „Termin fällt aus“.
         const storno = stornoButton(item);
         if (storno) rest.append(storno);
+        if (prior) rest.append(prior.node);          // R143: ganz unten, zugeklappt („Ältere Berichte lesen“)
         return card;
     }
 
